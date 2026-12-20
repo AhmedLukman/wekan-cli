@@ -7,13 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-20
+
+### Breaking changes
+
+- Wekan CLI v4 supports Wekan v13.65 exclusively. CLI v3 targeted Wekan v13.28.
+- Pass the current `--revision` to `board rename`, `board label delete`, `board view-settings update`, `card update`, `card set-custom-field`, `list update` and `swimlane update`. Use `data.revision` from the corresponding JSON read or `data.settings.revision` for board view settings. After an HTTP 412 response, review the latest state before retrying.
+
 ### Changed
 
 - Read accounts with legal acceptances and inactivity timestamps, inactive directory members, imported Jira and Microsoft Lists boards, Jira remote links, comment delivery status and synced task and checklist metadata.
 - Preserve stored effort in custom-field searches and show counts, last comment time and effort in scoped card tables.
 - Support 18 additional admin CSV reports, scoped external exports and synchronized card IDs in exports and ZIP imports. Jira and OpenProject exports accept list settings, dropdown options and recurring cards. Missing personal export targets now identify the user.
 - Bind lists to a swimlane with `list update --swimlane-id`, moving cards when the binding changes, or remove the binding with `--clear-swimlane`.
-- Target Wekan v13.65 exclusively. Board, list, swimlane and card edits that check for concurrent changes now require `--revision` from the corresponding read.
 - Card listings include comment, attachment and checklist counts. Scoped attachment listings now return the requested scope. Checklist validation and partial bulk creation failures follow the new server responses.
 
 ### Added

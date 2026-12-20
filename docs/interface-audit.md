@@ -1,6 +1,6 @@
 # Wekan v13.65 interface and route audit
 
-Wekan CLI **3.0.0** exposes **174 leaf commands in 19 families**.
+Wekan CLI **4.0.0** exposes **174 leaf commands in 19 families**.
 The corrected contract contains **178 native method/path pairs**. The CLI implements 177.
 The remaining entry is the Amazon SES/SNS callback.
 [Command inventory](command-contract.md) · [API coverage and arguments](api-coverage.md)
