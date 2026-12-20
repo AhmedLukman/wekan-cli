@@ -15,6 +15,7 @@ pub type ChecklistSummary = ChecklistDocument;
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct ChecklistItemSummary {
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
     pub due_at: Option<String>,
     #[serde(rename(deserialize = "_id", serialize = "item_id"))]
     pub item_id: String,
@@ -28,8 +29,16 @@ pub struct ChecklistItemSummary {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct ChecklistDocument {
+    pub planka_remote_id: Option<String>,
+    pub planka_sync_title: Option<String>,
+    pub planka_sync_source_key: Option<String>,
+    pub planka_sync_sort: Option<Number>,
+    pub planka_create_started_at: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub start_at: Option<String>,
     pub last_reset_at: Option<String>,
     pub reset_interval: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
     pub due_at: Option<String>,
     #[serde(rename(deserialize = "_id", serialize = "checklist_id"))]
     pub checklist_id: String,
@@ -58,7 +67,14 @@ pub enum ChecklistItemsInput {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CreateChecklistRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort: Option<Number>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +89,10 @@ pub struct CreateChecklistResult {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChecklistRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_at: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort: Option<Number>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -147,8 +167,10 @@ impl WekanClient {
             for date in [&checklist.created_at, &checklist.modified_at]
                 .into_iter()
                 .chain(checklist.finished_at.iter())
+                .chain(checklist.start_at.iter())
                 .chain(checklist.due_at.iter())
                 .chain(checklist.last_reset_at.iter())
+                .chain(checklist.planka_create_started_at.iter())
             {
                 require_date(date)?;
             }
@@ -194,8 +216,10 @@ impl WekanClient {
         for date in [&checklist.created_at, &checklist.modified_at]
             .into_iter()
             .chain(checklist.finished_at.iter())
+            .chain(checklist.start_at.iter())
             .chain(checklist.due_at.iter())
             .chain(checklist.last_reset_at.iter())
+            .chain(checklist.planka_create_started_at.iter())
         {
             require_date(date)?;
         }

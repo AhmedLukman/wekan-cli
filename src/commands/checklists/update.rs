@@ -1,6 +1,6 @@
 use clap::{ArgGroup, Args};
 
-use super::non_empty;
+use super::{deadline, non_empty};
 use crate::{
     client::{WekanClientFactory, checklists::UpdateChecklistRequest},
     command_result::{ChecklistCreateSuccess, CommandSuccess},
@@ -13,8 +13,17 @@ use crate::{
 };
 
 #[derive(Debug, Args)]
-#[command(group(ArgGroup::new("updates").required(true).multiple(true).args(["title", "due_at", "clear_due_at"])))]
+#[command(group(ArgGroup::new("updates").required(true).multiple(true).args(["title", "due_at", "clear_due_at", "start_at", "clear_start_at", "sort"])))]
 pub struct UpdateArgs {
+    /// Start date and time, including the timezone.
+    #[arg(long, value_parser = deadline, conflicts_with = "clear_start_at")]
+    start_at: Option<String>,
+    /// Sort position. Lower values come first.
+    #[arg(long, allow_negative_numbers = true)]
+    sort: Option<serde_json::Number>,
+    /// Remove the start date.
+    #[arg(long)]
+    clear_start_at: bool,
     /// Wekan checklist ID.
     #[arg(value_parser = non_empty)]
     checklist_id: String,
@@ -43,6 +52,12 @@ pub(super) async fn execute(
     let context = AuthenticatedContext::load(factory, store)?;
     let redactor = Redactor::with_secret(context.record().token());
     let request = UpdateChecklistRequest {
+        sort: args.sort,
+        start_at: if args.clear_start_at {
+            Some(None)
+        } else {
+            args.start_at.map(Some)
+        },
         title: args.title,
         due_at: if args.clear_due_at {
             Some(None)
@@ -73,10 +88,4 @@ pub(super) async fn execute(
         card_id: args.card_id,
         checklist_id: result.checklist_id,
     }))
-}
-
-fn deadline(value: &str) -> Result<String, String> {
-    time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
-        .map(|_| value.to_owned())
-        .map_err(|_| "expected an RFC 3339 date-time with a timezone".to_owned())
 }

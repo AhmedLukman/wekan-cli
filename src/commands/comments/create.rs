@@ -17,6 +17,9 @@ use super::non_empty;
 )]
 #[command(next_help_heading = "Fields")]
 pub struct CreateArgs {
+    /// Reply to a comment on the same card.
+    #[arg(long, value_parser = non_empty)]
+    pub parent_id: Option<String>,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
@@ -50,7 +53,10 @@ pub(super) async fn execute(
         .create_comment(
             &args.board_id,
             &args.card_id,
-            &CreateCommentRequest { text: args.text },
+            &CreateCommentRequest {
+                parent_id: args.parent_id,
+                text: args.text,
+            },
             context.record().token(),
         )
         .await

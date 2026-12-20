@@ -167,6 +167,8 @@ fn parser_exposes_only_crud_and_validates_inputs() {
         ],
         vec![
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "swimlane-1",
@@ -183,6 +185,8 @@ fn parser_exposes_only_crud_and_validates_inputs() {
             "wekan",
             "swimlane",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "swimlane-1",
@@ -235,6 +239,8 @@ fn parser_exposes_only_crud_and_validates_inputs() {
             "wekan",
             "swimlane",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "swimlane-1",
@@ -262,7 +268,7 @@ async fn collection_get_create_and_update_return_stable_typed_results() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/swimlanes/swimlane%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "swimlane/1",
+            "revision":"123","_id": "swimlane/1",
             "title": "Delivery",
             "archived": false,
             "archivedAt": null,
@@ -344,6 +350,8 @@ async fn collection_get_create_and_update_return_stable_typed_results() {
     let CommandSuccess::SwimlaneUpdated(updated) = dispatch(
         swimlane_command(&[
             "update",
+            "--revision",
+            "123",
             "--board",
             "board/1",
             "swimlane/1",
@@ -545,7 +553,16 @@ async fn update_maps_not_found_and_mutation_protocol_failures_are_ambiguous() {
     let store = FakeCredentialStore::authenticated(&server);
 
     let not_found = dispatch(
-        swimlane_command(&["update", "--board", "board-1", "missing", "--title", "New"]),
+        swimlane_command(&[
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "missing",
+            "--title",
+            "New",
+        ]),
         &factory(&server),
         &store,
         &FakeConfirmationProvider::accepting(),
@@ -579,6 +596,8 @@ async fn update_maps_not_found_and_mutation_protocol_failures_are_ambiguous() {
     let mismatch = dispatch(
         swimlane_command(&[
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "swimlane-1",

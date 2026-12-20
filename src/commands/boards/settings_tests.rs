@@ -42,6 +42,21 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     ("allowsComments", "allows_comments", "--allows-comments"),
     (
+        "allowsMinicardMenu",
+        "allows_minicard_menu",
+        "--allows-minicard-menu",
+    ),
+    (
+        "showCardAvatarFullNames",
+        "show_card_avatar_full_names",
+        "--show-card-avatar-full-names",
+    ),
+    (
+        "showMinicardAvatarFullNames",
+        "show_minicard_avatar_full_names",
+        "--show-minicard-avatar-full-names",
+    ),
+    (
         "allowsDescriptionTitle",
         "allows_description_title",
         "--allows-description-title",
@@ -577,8 +592,8 @@ async fn run(
 #[tokio::test]
 async fn every_setting_flag_sends_its_exact_field_and_reports_submission() {
     let server = MockServer::start().await;
-    for (index, (wire, snake, flag)) in FIELDS.iter().enumerate() {
-        for value in if !(44..47).contains(&index) {
+    for (wire, snake, flag) in FIELDS {
+        for value in if !wire.starts_with("cardAgingDays") {
             vec!["true", "false"]
         } else {
             vec!["0", "9007199254740991"]
@@ -644,7 +659,7 @@ async fn settings_updates_preserve_optional_native_flags_and_omissions() {
         output["data"]["submitted_fields"],
         json!(["card_aging", "allows_attachments", "card_aging_days1"])
     );
-    assert_eq!(output["data"]["settings"].as_object().unwrap().len(), 124);
+    assert_eq!(output["data"]["settings"].as_object().unwrap().len(), 127);
     assert!(output["data"]["settings"]["allows_members"].is_null());
     assert_eq!(
         output["data"]["settings"]["allows_due_from_title_on_card"],
@@ -704,7 +719,10 @@ fn settings_and_domain_parser_enforce_the_selected_interface() {
     ] {
         assert!(parse(&args).is_err(), "{args:?}");
     }
-    for (_, _, flag) in &FIELDS[44..47] {
+    for (_, _, flag) in FIELDS
+        .iter()
+        .filter(|(wire, _, _)| wire.starts_with("cardAgingDays"))
+    {
         for value in [
             "-1",
             "1.5",
@@ -782,31 +800,26 @@ async fn domain_output_preserves_records_and_escapes_controls_without_claiming_e
 }
 
 #[tokio::test]
-async fn pinned_domain_defect_is_an_exit_five_protocol_error_with_native_metadata() {
+async fn domain_removal_distinguishes_a_missing_domain_from_a_missing_board() {
     let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "error":"not-authorized", "reason":"You must be logged in to perform this action.",
-            "message":"You must be logged in to perform this action. [not-authorized]",
-            "errorType":"Meteor.Error", "isClientSafe":true
-        })))
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({"error":"Domain not found"})))
         .expect(1)
         .mount(&server)
         .await;
-    let error = run(&server, &["domain", "add", "example.test", "--board", "b"])
-        .await
-        .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::ProtocolError);
-    assert_eq!(error.exit_code() as u8, 5);
-    assert_eq!(error.details().http_status, Some(200));
+    let error = run(
+        &server,
+        &["domain", "remove", "example.test", "--board", "b"],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::NotFound);
+    assert_eq!(error.details().http_status, Some(404));
     assert_eq!(
         error.details().server_error.as_deref(),
-        Some("not-authorized")
+        Some("Domain not found")
     );
-    assert_eq!(
-        error.details().server_reason.as_deref(),
-        Some("You must be logged in to perform this action.")
-    );
+    assert!(error.message().contains("board domain"));
 }
 
 #[tokio::test]

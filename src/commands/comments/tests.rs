@@ -247,7 +247,7 @@ async fn list_get_and_create_return_stable_typed_results() {
         .and(header("authorization", "Bearer comment-token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
             "_id": "comment/1",
-            "comment": "Hello",
+            "comment": "Hello", "parentId": "", "createdAt":null,"modifiedAt":null,
             "authorId": "user-1"
         }])))
         .expect(1)

@@ -1,7 +1,7 @@
 # Custom fields and dropdown items
 
 The `custom-field` family and its `item` subcommands, together with two dedicated
-card commands, cover all ten custom-field REST operations in Wekan v13.28.
+card commands, cover all ten custom-field REST operations in Wekan v13.65.
 
 ```console
 wekan custom-field list --board <BOARD_ID>
@@ -12,7 +12,7 @@ wekan custom-field delete <CUSTOM_FIELD_ID> --board <BOARD_ID> [--yes]
 wekan custom-field item create --board <BOARD_ID> --custom-field <CUSTOM_FIELD_ID> [--item <TEXT>]... [--items <JSON>]
 wekan custom-field item update <ITEM_ID> --board <BOARD_ID> --custom-field <CUSTOM_FIELD_ID> [--name <NAME>]
 wekan custom-field item delete <ITEM_ID> --board <BOARD_ID> --custom-field <CUSTOM_FIELD_ID> [--yes]
-wekan card set-custom-field <CARD_ID> --board <BOARD_ID> --list <LIST_ID> --custom-field <CUSTOM_FIELD_ID> [--value <TEXT>] [--value-json <JSON>]
+wekan card set-custom-field <CARD_ID> --board <BOARD_ID> --list <LIST_ID> --custom-field <CUSTOM_FIELD_ID> [--value <TEXT>] [--value-json <JSON>] --revision <REVISION>
 wekan card find-by-custom-field --board <BOARD_ID> --custom-field <CUSTOM_FIELD_ID> --value <TEXT>
 ```
 
@@ -46,6 +46,14 @@ it false and ignores that property in creation requests.
 | `jiraTimeField` | `original`, `remaining`, or null; identifies Jira time estimates |
 | `jiraEstimateFieldId` | Jira numeric field ID such as `customfield_10001`, or null |
 | `jiraEstimateUnit` | Estimate unit such as `points`, or null |
+| `jiraDateOnly`, `jiraCascade`, `jiraLabels`, `jiraSingleLine`, `jiraRichText`, `jiraUrl`, `jiraDateTime` | Boolean or null |
+| `jiraSourceFieldName` | String or null |
+| `openProjectChoiceBinding`, `openProjectEmptyChoiceResource`, `openProjectCommentKey`, `openProjectScalarType` | String or null |
+| `openProjectDateOnly`, `openProjectDerivedDate`, `openProjectLink`, `openProjectFormattable` | Boolean or null |
+
+Dropdown items may also carry `openProjectParentHref`, `openProjectLabel`,
+`openProjectShort`, `openProjectWeight` and `openProjectHref` strings, and an
+`openProjectUnweighted` boolean.
 
 Unknown keys, a null settings object, malformed JSON, and invalid types fail
 argument parsing. Update replaces the entire supplied settings object; `{}`
@@ -85,10 +93,10 @@ wekan custom-field item update item-id --board board-id --custom-field field-id 
 
 ## Card values and lookup
 
-`card set-custom-field` calls the dedicated assignment endpoint. It only updates
-entries already attached to an active card. An unattached field ID produces a
-successful no-op. Attach entries using the existing `card update --custom-fields`
-array replacement command when that is the intended operation.
+`card set-custom-field` requires the card's current `--revision` and updates
+an entry attached to an active card. Wekan returns HTTP 409 for an unattached
+field ID. Use `card update --custom-fields` with a revision to replace the
+whole array when that is the intended operation.
 
 `--value` sends a string and conflicts with `--value-json`, which sends exact
 JSON. Omission sends no value property and Wekan defaults the existing entry to

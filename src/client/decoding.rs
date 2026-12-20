@@ -1,10 +1,80 @@
-//! Strict response decoding with diagnostics that never include field values.
+//! Strict JSON decoding with response diagnostics that never include field values.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, DeserializeOwned, MapAccess, Visitor},
+};
 use serde_json::Value;
 use serde_path_to_error::Segment;
 
 use super::ClientError;
+
+/// Serde structs also accept positional arrays; API objects must be maps.
+pub(crate) struct Object<T>(pub T);
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+            type Value = Object<T>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                T::deserialize(de::value::MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+        d.deserialize_map(ObjectVisitor(std::marker::PhantomData))
+    }
+}
+pub(crate) fn present_object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    Object::<T>::deserialize(d).map(|v| Some(v.0))
+}
+
+pub(super) fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+    Object::<T>::deserialize(d).map(|v| v.0)
+}
+
+pub(super) fn objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    Vec::<Object<T>>::deserialize(d).map(|items| items.into_iter().map(|v| v.0).collect())
+}
+
+pub(super) fn present_objects<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    objects(d).map(Some)
+}
+
+/// Unit enums also accept externally tagged objects unless the wire value is read as a string.
+pub(super) fn string_enum<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<T, D::Error> {
+    T::deserialize(de::value::StringDeserializer::new(String::deserialize(d)?))
+}
+
+pub(super) fn optional_enum<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    string_enum(d).map(Some)
+}
+
+/// Notion descriptions and Scrum catalog baselines use lowercase 64-digit hex digests.
+pub(super) fn optional_sync_hash<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(d)?;
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err(de::Error::custom("invalid synchronization hash"));
+    }
+    Ok(Some(value))
+}
 
 /// An optional property may be omitted, but its present value must have the mapped type.
 pub(crate) fn optional_non_null<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(

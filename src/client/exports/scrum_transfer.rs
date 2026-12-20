@@ -1,6 +1,7 @@
-//! Native Scrum transfer v2, verified against v13.28 server/lib/scrumTransferExport.js.
+//! Native Scrum transfer v2, verified against v13.65 server/lib/scrumTransferExport.js.
 #![allow(dead_code)] // Artifact validation retains the original bytes.
 use super::validation::{Date, optional, required_nullable};
+use crate::client::decoding::{optional_enum, optional_sync_hash, present_object};
 use crate::client::metadata::{ScrumCard, ScrumList, ScrumSettings, ScrumSwimlane};
 use serde::Deserialize;
 use serde_json::Number;
@@ -36,7 +37,7 @@ pub(super) struct Sprint {
     capacity: Option<Number>,
     #[serde(default, deserialize_with = "optional")]
     capacity_unit: Option<String>,
-    #[serde(default, deserialize_with = "optional")]
+    #[serde(default, deserialize_with = "present_object")]
     provenance: Option<Provenance>,
     #[serde(default, deserialize_with = "optional")]
     started_at: Option<Date>,
@@ -75,7 +76,7 @@ pub(super) struct Release {
     released_at: Option<Date>,
     #[serde(default, deserialize_with = "optional")]
     state: Option<String>,
-    #[serde(default, deserialize_with = "optional")]
+    #[serde(default, deserialize_with = "present_object")]
     provenance: Option<Provenance>,
     #[serde(default, deserialize_with = "optional")]
     created_at: Option<Date>,
@@ -102,7 +103,7 @@ pub(super) struct Event {
     notes: Option<String>,
     #[serde(default, deserialize_with = "optional")]
     follow_up_card_ids: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "optional")]
+    #[serde(default, deserialize_with = "present_object")]
     provenance: Option<Provenance>,
     #[serde(default, deserialize_with = "optional")]
     created_at: Option<Date>,
@@ -113,6 +114,16 @@ pub(super) struct Event {
     #[serde(default, deserialize_with = "optional")]
     updated_by: Option<String>,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum VersionSharing {
+    None,
+    Descendants,
+    Hierarchy,
+    Tree,
+    System,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Provenance {
@@ -125,6 +136,24 @@ pub(super) struct Provenance {
     source_timestamp: Option<Date>,
     #[serde(default, deserialize_with = "optional")]
     unit: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    jira_archived: Option<bool>,
+    #[serde(default, deserialize_with = "optional")]
+    open_project_version_locked: Option<bool>,
+    #[serde(default, deserialize_with = "optional_enum")]
+    open_project_version_sharing: Option<VersionSharing>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_name_hash: Option<String>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_goal_hash: Option<String>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_notes_hash: Option<String>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_state_hash: Option<String>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_start_hash: Option<String>,
+    #[serde(default, deserialize_with = "optional_sync_hash")]
+    sync_catalog_end_hash: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -192,13 +221,41 @@ mod tests {
 
     fn native_transfer() -> Value {
         serde_json::from_str(include_str!(
-            "../../../tests/fixtures/responses/exports/v13.28/scrum-transfer.json"
+            "../../../tests/fixtures/responses/exports/v13.65/scrum-transfer.json"
         ))
         .unwrap()
     }
 
     #[test]
-    fn v12_57_scrum_transfer_preserves_planning_and_history_shapes() {
+    fn synced_planning_records_preserve_only_portable_catalog_metadata() {
+        let mut transfer = native_transfer();
+        let hash = "ab".repeat(32);
+        transfer["sprints"][0]["provenance"]["syncCatalogGoalHash"] = json!(hash);
+        let provenance = json!({"system":"openproject","openProjectVersionLocked":true,
+            "openProjectVersionSharing":"hierarchy","syncCatalogNameHash":hash,
+            "syncCatalogStateHash":hash,"syncCatalogStartHash":hash,
+            "syncCatalogEndHash":hash,"syncCatalogNotesHash":hash});
+        transfer["releases"][0]["provenance"] = provenance;
+        serde_json::from_value::<ScrumTransfer>(transfer.clone()).unwrap();
+        for (field, value) in [
+            ("jiraArchived", json!(1)),
+            ("openProjectVersionLocked", Value::Null),
+            ("openProjectVersionSharing", json!("public")),
+            ("syncCatalogNameHash", json!("bad")),
+            ("syncCatalogEndHash", json!("G".repeat(64))),
+            ("syncCatalogEdits", json!({})),
+        ] {
+            let mut invalid = transfer.clone();
+            invalid["releases"][0]["provenance"][field] = value;
+            assert!(
+                serde_json::from_value::<ScrumTransfer>(invalid).is_err(),
+                "{field}"
+            );
+        }
+    }
+
+    #[test]
+    fn v13_65_scrum_transfer_preserves_planning_and_history_shapes() {
         serde_json::from_value::<ScrumTransfer>(native_transfer()).unwrap();
         for path in [
             "",

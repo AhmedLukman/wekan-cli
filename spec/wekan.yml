@@ -1,7 +1,7 @@
 swagger: '2.0'
 info:
   title: WeKan REST API
-  version: v13.28
+  version: v13.65
   description: |
     The REST API allows you to control and extend WeKan with ease.
 
@@ -1199,6 +1199,25 @@ paths:
                 type: number
               cardAgingDays3:
                 type: number
+  /api/boards/{board}/cards:
+    get:
+      operationId: get_board_cards
+      tags:
+        - Cards
+      parameters:
+        - name: board
+          in: path
+          description: the board value
+          type: string
+          required: true
+      produces:
+        - application/json
+      security:
+          - UserSecurity: []
+      responses:
+        '200':
+          description: |-
+            200 response
   /api/boards/{board}/cards/{card}/checklists:
     get:
       operationId: get_board_card_checklists
@@ -1426,6 +1445,16 @@ paths:
         - multipart/form-data
         - application/json
       parameters:
+        - name: title
+          in: formData
+          description: the title value
+          type: string
+          required: true
+        - name: isFinished
+          in: formData
+          description: the isFinished value
+          type: string
+          required: true
         - name: board
           in: path
           description: the board value
@@ -1519,6 +1548,11 @@ paths:
         - multipart/form-data
         - application/json
       parameters:
+        - name: parentId
+          in: formData
+          description: the parentId value
+          type: string
+          required: true
         - name: board
           in: path
           description: the board value
@@ -1677,35 +1711,6 @@ paths:
         - multipart/form-data
         - application/json
       parameters:
-        - name: cardId
-          in: formData
-          description: |
-            the source card ID
-          type: string
-          required: true
-        - name: dependsOn
-          in: formData
-          description: the dependsOn value
-          type: string
-          required: true
-        - name: type
-          in: formData
-          description: |
-            relation type: related-to | blocks | is-blocked-by | fixes | is-fixed-by | duplicates | is-duplicated-by
-          type: string
-          required: false
-        - name: color
-          in: formData
-          description: |
-            line/badge color, any CSS color e.g. "#eb144c"
-          type: string
-          required: false
-        - name: icon
-          in: formData
-          description: |
-            FontAwesome icon name without the "fa-" prefix
-          type: string
-          required: false
         - name: board
           in: path
           description: |
@@ -1749,17 +1754,6 @@ paths:
         - multipart/form-data
         - application/json
       parameters:
-        - name: type
-          in: formData
-          description: |
-            relation type: related-to | blocks | is-blocked-by | fixes | is-fixed-by | duplicates | is-duplicated-by
-          type: string
-          required: false
-        - name: key
-          in: formData
-          description: the key value
-          type: string
-          required: true
         - name: board
           in: path
           description: |
@@ -1837,6 +1831,32 @@ paths:
               error:
                 type: string
   /api/boards/{board}/cards/bulk:
+    put:
+      operationId: put_board_cards_bulk
+      tags:
+        - Cards
+      consumes:
+        - multipart/form-data
+        - application/json
+      parameters:
+        - name: cards
+          in: formData
+          description: the cards value
+          type: string
+          required: true
+        - name: board
+          in: path
+          description: the board value
+          type: string
+          required: true
+      produces:
+        - application/json
+      security:
+          - UserSecurity: []
+      responses:
+        '200':
+          description: |-
+            200 response
     delete:
       operationId: delete_board_cards_bulk
       tags:
@@ -1994,6 +2014,25 @@ paths:
             one of dashboard, burndown, burnup, cumulativeFlow,
             controlChart, cycleTime, flowEfficiency, leadTime, throughputHistogram, wipRun,
             time
+          type: string
+          required: true
+      produces:
+        - application/json
+      security:
+          - UserSecurity: []
+      responses:
+        '200':
+          description: |-
+            200 response
+  /api/boards/{board}/comments:
+    get:
+      operationId: get_board_comments
+      tags:
+        - CardComments
+      parameters:
+        - name: board
+          in: path
+          description: the board value
           type: string
           required: true
       produces:
@@ -2421,6 +2460,14 @@ paths:
             properties:
               error:
                 type: string
+        '409':
+          description: |-
+            The domain changed during removal.
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
   /api/boards/{board}/export:
     get:
       operationId: exportJson
@@ -2773,6 +2820,48 @@ paths:
         '200':
           description: |-
             200 response
+  /api/boards/{board}/labels/{label}:
+    delete:
+      operationId: delete_board_label
+      summary: Remove a label from the board and its cards
+      tags:
+        - Boards
+        - Boards
+      parameters:
+        - name: board
+          in: path
+          description: |
+            the board ID
+          type: string
+          required: true
+        - name: label
+          in: path
+          description: |
+            the label ID
+          type: string
+          required: true
+      produces:
+        - application/json
+      security:
+          - UserSecurity: []
+      responses:
+        '200':
+          description: |-
+            Label removed
+          schema:
+            type: object
+            properties:
+              _id:
+                type: string
+        '404':
+          description: |-
+            Label not found on this board
+        '412':
+          description: |-
+            Board revision no longer matches
+        '428':
+          description: |-
+            Board revision required
   /api/boards/{board}/lists:
     get:
       operationId: get_board_lists
@@ -3036,81 +3125,6 @@ paths:
         - multipart/form-data
         - application/json
       parameters:
-        - name: moveReason
-          in: formData
-          description: the moveReason value
-          type: string
-          required: true
-        - name: title
-          in: formData
-          description: the title value
-          type: string
-          required: true
-        - name: parentId
-          in: formData
-          description: the parentId value
-          type: string
-          required: true
-        - name: color
-          in: formData
-          description: the color value
-          type: string
-          required: true
-        - name: vote
-          in: formData
-          description: the vote value
-          type: string
-          required: true
-        - name: poker
-          in: formData
-          description: the poker value
-          type: string
-          required: true
-        - name: labelIds
-          in: formData
-          description: the labelIds value
-          type: string
-          required: true
-        - name: requestedBy
-          in: formData
-          description: the requestedBy value
-          type: string
-          required: true
-        - name: assignedBy
-          in: formData
-          description: the assignedBy value
-          type: string
-          required: true
-        - name: spentTime
-          in: formData
-          description: the spentTime value
-          type: string
-          required: true
-        - name: customFields
-          in: formData
-          description: the customFields value
-          type: string
-          required: true
-        - name: members
-          in: formData
-          description: the members value
-          type: string
-          required: true
-        - name: assignees
-          in: formData
-          description: the assignees value
-          type: string
-          required: true
-        - name: stickers
-          in: formData
-          description: the stickers value
-          type: string
-          required: true
-        - name: locations
-          in: formData
-          description: the locations value
-          type: string
-          required: true
         - name: board
           in: path
           description: the board value
@@ -3644,6 +3658,11 @@ paths:
           description: the toSwimlaneId value
           type: string
           required: true
+        - name: position
+          in: formData
+          description: the position value
+          type: string
+          required: true
         - name: board
           in: path
           description: the board value
@@ -3689,6 +3708,58 @@ paths:
         '200':
           description: |-
             200 response
+  /api/boards/{board}/members:
+    get:
+      operationId: get_board_members
+      summary: Get the names and roles of a board's members
+      description: |
+        Uses the same access check as GET /api/boards/{boardId}.
+         The response contains no email addresses. Inactive memberships have no role.
+         A missing account or profile field is represented by null.
+      tags:
+        - Boards
+        - Boards
+      parameters:
+        - name: board
+          in: path
+          description: |
+            the board ID
+          type: string
+          required: true
+      produces:
+        - application/json
+      security:
+          - UserSecurity: []
+      responses:
+        '200':
+          description: |-
+            Board member directory
+          schema:
+            type: array
+            items:
+              type: object
+              properties:
+                userId:
+                  type: string
+                username:
+                  type: string
+                fullname:
+                  type: string
+                initials:
+                  type: string
+                isActive:
+                  type: boolean
+                role:
+                  type: string
+        '401':
+          description: |-
+            Authentication required
+        '403':
+          description: |-
+            Board access is forbidden
+        '404':
+          description: |-
+            Board not found
   /api/boards/{board}/members/{member}:
     post:
       operationId: post_board_member
@@ -5324,6 +5395,9 @@ definitions:
     type: object
     description:  This is a Board.
     properties:
+      assigneeEffortSettings:
+        type: object
+        x-nullable: true
       scrum:
         type: object
         x-nullable: true
@@ -5429,6 +5503,9 @@ definitions:
            its run's id.
         type: string
         x-nullable: true
+      importSyncSource:
+        $ref: "#/definitions/BoardsImportsyncsource"
+        x-nullable: true
       importUsernames:
         description: |
            Usernames of imported (e.g. Trello) board members that were not mapped
@@ -5532,6 +5609,17 @@ definitions:
         description: |
            The description of the board
         type: string
+        x-nullable: true
+      jiraProjectStatuses:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectstatuses"
+        x-nullable: true
+      jiraProjectIdentity:
+        $ref: "#/definitions/BoardsJiraprojectidentity"
+        x-nullable: true
+      jiraProjectCategory:
+        $ref: "#/definitions/BoardsJiraprojectcategory"
         x-nullable: true
       subtasksDefaultBoardId:
         description: |
@@ -5794,6 +5882,12 @@ definitions:
            existing board with no value stored sees no behaviour change.
         type: boolean
         x-nullable: true
+      showCardAvatarFullNames:
+        type: boolean
+        x-nullable: true
+      showMinicardAvatarFullNames:
+        type: boolean
+        x-nullable: true
       allowsAssignee:
         description: |
            Does the board allows assignee?
@@ -5946,6 +6040,9 @@ definitions:
       allowsActivitiesOnMinicard:
         type: boolean
         x-nullable: true
+      allowsMinicardMenu:
+        type: boolean
+        x-nullable: true
       allowsCardColorOnCard:
         type: boolean
       allowsCardColorOnMinicard:
@@ -6072,6 +6169,9 @@ definitions:
            - true: list widths are PERSONAL — each user keeps their own widths in
              their profile (or localStorage when not logged in).
         type: boolean
+      defaultListWidth:
+        type: number
+        x-nullable: true
       autoWidth:
         description: |
            Shared (per-board) auto-width for all lists (#6409). When true, lists
@@ -6177,8 +6277,20 @@ definitions:
         description: |
            Does the board allows received date on minicard?
         type: boolean
+      showMinicardDateTime:
+        type: boolean
+        x-nullable: true
+      showMinicardDateRelative:
+        type: boolean
+        x-nullable: true
       dateFormatOverride:
         type: boolean
+        x-nullable: true
+      dueSoonHours:
+        type: number
+        x-nullable: true
+      overdueAfterHours:
+        type: number
         x-nullable: true
       dateFormat:
         type: string
@@ -6402,8 +6514,794 @@ definitions:
         type: string
       updatedAt:
         type: string
-  BoardsScrumimportlosses:
+  BoardsColumnsets:
     type: object
+  BoardsDomains:
+    type: object
+    properties:
+      domain:
+        description: |
+           The email-address domain, e.g. example.com
+        type: string
+      isActive:
+        description: |
+           Is the domain share active?
+        type: boolean
+    required:
+      - domain
+      - isActive
+  BoardsDuereminderdays:
+    type: object
+  BoardsImportsyncsource:
+    type: object
+    properties:
+      type:
+        type: string
+        enum:
+          - jira
+          - openproject
+          - ticktickapi
+          - youtrackapi
+          - azuredevopsapi
+          - mslistsapi
+          - planeapi
+          - linearapi
+          - todoistapi
+          - mondayapi
+          - asana
+          - clickupapi
+          - kanbanflow
+          - meistertaskapi
+          - plannerapi
+          - onenote
+          - notionapi
+          - quireapi
+          - businessmapapi
+          - basecamp
+          - redmineapi
+          - fizzyapi
+          - deck
+          - planka
+          - kanboard
+          - zenkit
+          - focalboardapi
+          - vikunjaapi
+          - wrikeapi
+          - teamworkapi
+      url:
+        type: string
+      projectKey:
+        type: string
+    required:
+      - type
+      - url
+      - projectKey
+  BoardsJiraprojectcategory:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+    required:
+      - name
+  BoardsJiraprojectidentity:
+    type: object
+    properties:
+      key:
+        type: string
+      previousKeys:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+      issueSecurityScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuesecurityscheme"
+      permissionScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityPermissionscheme"
+      notificationScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityNotificationscheme"
+      roles:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityRoles"
+      id:
+        type: string
+      projectTypeKey:
+        type: string
+      name:
+        type: string
+      style:
+        type: string
+      simplified:
+        type: boolean
+      assigneeType:
+        type: string
+        enum:
+          - project_lead
+          - unassigned
+      leadDisplayName:
+        type: string
+      insight:
+        $ref: "#/definitions/BoardsJiraprojectidentityInsight"
+      url:
+        type: string
+      classification:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassification"
+      prioritySchemeId:
+        type: string
+      priorityCatalogName:
+        type: string
+      priorities:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityPriorities"
+      workflowScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityWorkflowscheme"
+      fieldConfigurationScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityFieldconfigurationscheme"
+      fieldScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityFieldscheme"
+      issueTypeScreenScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenscheme"
+      issueTypeScheme:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescheme"
+      avatars:
+        $ref: "#/definitions/BoardsJiraprojectidentityAvatars"
+      features:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFeatures"
+      hierarchy:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityHierarchy"
+      issueTypes:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypes"
+    required:
+      - key
+  BoardsJiraprojectidentityAvatars:
+    type: object
+    properties:
+      system:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityAvatarsSystem"
+      custom:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityAvatarsCustom"
+  BoardsJiraprojectidentityAvatarsCustom:
+    type: object
+    properties:
+      id:
+        type: string
+      isSelected:
+        type: boolean
+      isDeletable:
+        type: boolean
+    required:
+      - id
+  BoardsJiraprojectidentityAvatarsSystem:
+    type: object
+    properties:
+      id:
+        type: string
+      isSelected:
+        type: boolean
+      isDeletable:
+        type: boolean
+    required:
+      - id
+  BoardsJiraprojectidentityClassification:
+    type: object
+    properties:
+      containerOverride:
+        type: string
+      classificationLevels:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityClassificationClassificationlevels"
+      defaultClassificationLevel:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassificationDefaultclassificationlevel"
+      organizationClassificationLevel:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassificationOrganizationclassificationlevel"
+  BoardsJiraprojectidentityClassificationClassificationlevels:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      rank:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassificationClassificationlevelsRank"
+      status:
+        type: string
+      color:
+        type: string
+      description:
+        type: string
+      guideline:
+        type: string
+      guidelineADF:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityClassificationDefaultclassificationlevel:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      rank:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassificationDefaultclassificationlevelRank"
+      status:
+        type: string
+      color:
+        type: string
+      description:
+        type: string
+      guideline:
+        type: string
+      guidelineADF:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityClassificationOrganizationclassificationlevel:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      rank:
+        $ref: "#/definitions/BoardsJiraprojectidentityClassificationOrganizationclassificationlevelRank"
+      status:
+        type: string
+      color:
+        type: string
+      description:
+        type: string
+      guideline:
+        type: string
+      guidelineADF:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityFeatures:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      state:
+        type: string
+      description:
+        type: string
+      toggleLocked:
+        type: boolean
+      prerequisites:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+    required:
+      - id
+      - name
+      - state
+  BoardsJiraprojectidentityFieldconfigurationscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      isDefault:
+        type: boolean
+      issueTypeMappings:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFieldconfigurationschemeIssuetypemappings"
+      configurations:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFieldconfigurationschemeConfigurations"
+  BoardsJiraprojectidentityFieldconfigurationschemeConfigurations:
+    type: object
+    properties:
+      id:
+        type: string
+      fields:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFieldconfigurationschemeConfigurationsFields"
+    required:
+      - id
+      - fields
+  BoardsJiraprojectidentityFieldconfigurationschemeConfigurationsFields:
+    type: object
+    properties:
+      id:
+        type: string
+      description:
+        type: string
+      isHidden:
+        type: boolean
+      isRequired:
+        type: boolean
+      renderer:
+        type: string
+    required:
+      - id
+  BoardsJiraprojectidentityFieldconfigurationschemeIssuetypemappings:
+    type: object
+    properties:
+      issueTypeId:
+        type: string
+      fieldConfigurationId:
+        type: string
+    required:
+      - issueTypeId
+      - fieldConfigurationId
+  BoardsJiraprojectidentityFieldscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      fieldsCount:
+        $ref: "#/definitions/BoardsJiraprojectidentityFieldschemeFieldscount"
+      isDefault:
+        type: boolean
+      fields:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFieldschemeFields"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityFieldschemeFields:
+    type: object
+    properties:
+      id:
+        type: string
+      allowedOperations:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+      restrictedToWorkTypes:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+      parameters:
+        $ref: "#/definitions/BoardsJiraprojectidentityFieldschemeFieldsParameters"
+      workTypeParameters:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityFieldschemeFieldsWorktypeparameters"
+    required:
+      - id
+  BoardsJiraprojectidentityFieldschemeFieldsParameters:
+    type: object
+    properties:
+      description:
+        type: string
+      isRequired:
+        type: boolean
+      rendererType:
+        type: string
+  BoardsJiraprojectidentityFieldschemeFieldsWorktypeparameters:
+    type: object
+    properties:
+      workTypeId:
+        type: string
+      description:
+        type: string
+      isRequired:
+        type: boolean
+      rendererType:
+        type: string
+    required:
+      - workTypeId
+  BoardsJiraprojectidentityHierarchy:
+    type: object
+    properties:
+      level:
+        $ref: "#/definitions/BoardsJiraprojectidentityHierarchyLevel"
+      name:
+        type: string
+      issueTypes:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityHierarchyIssuetypes"
+    required:
+      - level
+      - name
+      - issueTypes
+  BoardsJiraprojectidentityHierarchyIssuetypes:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      entityId:
+        type: string
+      avatarId:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityInsight:
+    type: object
+    properties:
+      totalIssueCount:
+        $ref: "#/definitions/BoardsJiraprojectidentityInsightTotalissuecount"
+      lastIssueUpdateTime:
+        type: string
+  BoardsJiraprojectidentityIssuesecurityscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      defaultLevelId:
+        type: string
+      levels:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuesecurityschemeLevels"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuesecurityschemeLevels:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypescheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      defaultIssueTypeId:
+        type: string
+      isDefault:
+        type: boolean
+      issueTypeIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypescreenscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      issueTypeMappings:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeIssuetypemappings"
+      screenSchemes:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeScreenschemes"
+      screens:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeScreens"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypescreenschemeIssuetypemappings:
+    type: object
+    properties:
+      issueTypeId:
+        type: string
+      screenSchemeId:
+        type: string
+    required:
+      - issueTypeId
+      - screenSchemeId
+  BoardsJiraprojectidentityIssuetypescreenschemeScreenschemes:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      screens:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeScreenschemesScreens"
+    required:
+      - id
+      - name
+      - screens
+  BoardsJiraprojectidentityIssuetypescreenschemeScreenschemesScreens:
+    type: object
+    properties:
+      default:
+        type: string
+      create:
+        type: string
+      edit:
+        type: string
+      view:
+        type: string
+    required:
+      - default
+  BoardsJiraprojectidentityIssuetypescreenschemeScreens:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      tabs:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeScreensTabs"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypescreenschemeScreensTabs:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      fields:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityIssuetypescreenschemeScreensTabsFields"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypescreenschemeScreensTabsFields:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypes:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      entityId:
+        type: string
+      avatarId:
+        type: string
+      scope:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypesScope"
+      subtask:
+        type: boolean
+      hierarchyLevel:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypesHierarchylevel"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityIssuetypesScope:
+    type: object
+    properties:
+      type:
+        type: string
+        enum:
+          - project
+      project:
+        $ref: "#/definitions/BoardsJiraprojectidentityIssuetypesScopeProject"
+    required:
+      - type
+      - project
+  BoardsJiraprojectidentityIssuetypesScopeProject:
+    type: object
+    properties:
+      id:
+        type: string
+    required:
+      - id
+  BoardsJiraprojectidentityNotificationscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      events:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityNotificationschemeEvents"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityNotificationschemeEvents:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      recipientTypes:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityPermissionscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      grants:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityPermissionschemeGrants"
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityPermissionschemeGrants:
+    type: object
+    properties:
+      id:
+        type: string
+      permission:
+        type: string
+      holderType:
+        type: string
+    required:
+      - id
+      - permission
+      - holderType
+  BoardsJiraprojectidentityPriorities:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      statusColor:
+        type: string
+      isDefault:
+        type: boolean
+    required:
+      - id
+  BoardsJiraprojectidentityRoles:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      translatedName:
+        type: string
+      type:
+        type: string
+      admin:
+        type: boolean
+      default:
+        type: boolean
+      roleConfigurable:
+        type: boolean
+    required:
+      - id
+      - name
+  BoardsJiraprojectidentityWorkflowscheme:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+      defaultWorkflow:
+        type: string
+      issueTypeMappings:
+        type: array
+        items:
+          $ref: "#/definitions/BoardsJiraprojectidentityWorkflowschemeIssuetypemappings"
+    required:
+      - name
+  BoardsJiraprojectidentityWorkflowschemeIssuetypemappings:
+    type: object
+    properties:
+      issueTypeId:
+        type: string
+      workflow:
+        type: string
+    required:
+      - issueTypeId
+      - workflow
+  BoardsJiraprojectstatuses:
+    type: object
+    properties:
+      id:
+        type: string
+      category:
+        type: string
+        enum:
+          - new
+          - indeterminate
+          - done
+          - undefined
+      name:
+        type: string
+      description:
+        type: string
+      categoryName:
+        type: string
+      issueTypeId:
+        type: string
+      issueTypeName:
+        type: string
+    required:
+      - id
+      - category
   BoardsLabels:
     type: object
     properties:
@@ -6415,6 +7313,8 @@ definitions:
         description: |
            Name of a label
         type: string
+      jiraComponent:
+        $ref: "#/definitions/BoardsLabelsJiracomponent"
       color:
         description: |
            color of a label.
@@ -6444,6 +7344,41 @@ definitions:
     required:
       - _id
       - color
+  BoardsLabelsJiracomponent:
+    type: object
+    properties:
+      id:
+        type: string
+      description:
+        type: string
+      leadDisplayName:
+        type: string
+      assigneeDisplayName:
+        type: string
+      realAssigneeDisplayName:
+        type: string
+      leadUserId:
+        type: string
+      assigneeUserId:
+        type: string
+      realAssigneeUserId:
+        type: string
+      assigneeType:
+        type: string
+        enum:
+          - project_default
+          - component_lead
+          - project_lead
+          - unassigned
+      realAssigneeType:
+        type: string
+        enum:
+          - project_default
+          - component_lead
+          - project_lead
+          - unassigned
+      isAssigneeTypeValid:
+        type: boolean
   BoardsMembers:
     type: object
     properties:
@@ -6524,6 +7459,8 @@ definitions:
       - orgId
       - orgDisplayName
       - isActive
+  BoardsScrumimportlosses:
+    type: object
   BoardsTeams:
     type: object
     properties:
@@ -6542,20 +7479,6 @@ definitions:
     required:
       - teamId
       - teamDisplayName
-      - isActive
-  BoardsDomains:
-    type: object
-    properties:
-      domain:
-        description: |
-           The email-address domain, e.g. example.com
-        type: string
-      isActive:
-        description: |
-           Is the domain share active?
-        type: boolean
-    required:
-      - domain
       - isActive
   BoardsWiplimitgroups:
     type: object
@@ -6590,10 +7513,6 @@ definitions:
       - listIds
       - limit
       - enabled
-  BoardsDuereminderdays:
-    type: object
-  BoardsColumnsets:
-    type: object
   CardComments:
     type: object
     description:  A comment on a card
@@ -6628,6 +7547,44 @@ definitions:
         type: string
       modifiedAt:
         type: string
+      openProjectJournal:
+        $ref: "#/definitions/CardCommentsOpenprojectjournal"
+        x-nullable: true
+      openProjectActivityDetailLengths:
+        type: array
+        items:
+          $ref: "#/definitions/CardCommentsOpenprojectactivitydetaillengths"
+        x-nullable: true
+      todoistSendStartedAt:
+        type: string
+        x-nullable: true
+      jiraCommentSendStartedAt:
+        type: string
+        x-nullable: true
+      jiraCommentDeliveryId:
+        type: string
+        x-nullable: true
+      jiraSentCommentId:
+        type: string
+        x-nullable: true
+      jiraCommentSentBaseline:
+        $ref: "#/definitions/CardCommentsJiracommentsentbaseline"
+        x-nullable: true
+      openProjectCommentSendStartedAt:
+        type: string
+        x-nullable: true
+      openProjectSentCommentId:
+        type: string
+        x-nullable: true
+      plankaCommentSendStartedAt:
+        type: string
+        x-nullable: true
+      plankaSentCommentId:
+        type: string
+        x-nullable: true
+      plankaCommentSentBaseline:
+        $ref: "#/definitions/CardCommentsPlankacommentsentbaseline"
+        x-nullable: true
       syncCommentId:
         description: |
            List sync: the tracker's own id of the comment this one mirrors
@@ -6645,6 +7602,53 @@ definitions:
       - createdAt
       - modifiedAt
       - userId
+  CardCommentsJiracommentsentbaseline:
+    type: object
+    properties:
+      sourceKey:
+        type: string
+      serviceRequest:
+        type: boolean
+      remoteId:
+        type: string
+      issueKey:
+        type: string
+      text:
+        type: string
+    required:
+      - sourceKey
+      - issueKey
+      - text
+  CardCommentsOpenprojectactivitydetaillengths:
+    type: object
+  CardCommentsOpenprojectjournal:
+    type: object
+    properties:
+      id:
+        type: string
+      author:
+        type: string
+      comment:
+        type: string
+      details:
+        type: array
+        items:
+          type: string
+    required:
+      - details
+  CardCommentsPlankacommentsentbaseline:
+    type: object
+    properties:
+      sourceKey:
+        type: string
+      cardId:
+        type: string
+      text:
+        type: string
+    required:
+      - sourceKey
+      - cardId
+      - text
   Cards:
     type: object
     properties:
@@ -6821,11 +7825,188 @@ definitions:
       syncSourceKey:
         type: string
         x-nullable: true
+      syncChecklistSourceKey:
+        type: string
+        x-nullable: true
+      syncParentId:
+        type: string
+        x-nullable: true
+      googleTaskOrderBaseline:
+        $ref: "#/definitions/CardsGoogletaskorderbaseline"
+        x-nullable: true
+      googleTaskParentBaseline:
+        $ref: "#/definitions/CardsGoogletaskparentbaseline"
+        x-nullable: true
+      syncDependencyKeys:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      notionSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      teamworkSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      asanaSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      clickupSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      linearSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      plankaSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      wrikeSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      mondaySyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      repositorySyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      taigaSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      kanboardSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      fizzySyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      plannerSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      businessmapSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      meistertaskSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      redmineSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      basecampSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      planeSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      deckSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      todoistSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      kanbanflowSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      trelloSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      jiraSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      openProjectSyncedMemberIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      openProjectSyncedWatcherIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
       syncLabelIds:
         type: array
         items:
           type: string
           x-nullable: true
+        x-nullable: true
+      plankaLabelBaseline:
+        $ref: "#/definitions/CardsPlankalabelbaseline"
+        x-nullable: true
+      msTodoLabelBaseline:
+        $ref: "#/definitions/CardsMstodolabelbaseline"
+        x-nullable: true
+      jiraLabelBaseline:
+        $ref: "#/definitions/CardsJiralabelbaseline"
         x-nullable: true
       syncIssueState:
         type: string
@@ -6836,8 +8017,46 @@ definitions:
       syncLastSource:
         $ref: "#/definitions/CardsSynclastsource"
         x-nullable: true
+      jiraRemoteLinks:
+        type: array
+        items:
+          $ref: "#/definitions/CardsJiraremotelinks"
+        x-nullable: true
+      jiraIssueHistory:
+        type: array
+        items:
+          $ref: "#/definitions/CardsJiraissuehistory"
+        x-nullable: true
+      jiraSyncedVoterIds:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
+      openProjectTimeEntriesOmitted:
+        $ref: "#/definitions/CardsOpenprojecttimeentriesomitted"
+        x-nullable: true
+      openProjectTimeEntries:
+        type: array
+        items:
+          $ref: "#/definitions/CardsOpenprojecttimeentries"
+        x-nullable: true
+      syncMsTodoPreviousStatus:
+        type: string
+        enum:
+          - notstarted
+          - inprogress
+          - waitingonothers
+          - deferred
+        x-nullable: true
+      syncArchivedFromSourceAt:
+        type: string
+        x-nullable: true
       syncClosedByWeKan:
         type: boolean
+        x-nullable: true
+      syncTodoistOccurrence:
+        $ref: "#/definitions/CardsSynctodoistoccurrence"
         x-nullable: true
       syncExternalId:
         type: string
@@ -6907,6 +8126,9 @@ definitions:
            (server/emailToCard.js, server/emailView.js).
         type: object
         x-nullable: true
+      reminderAt:
+        type: string
+        x-nullable: true
       startAt:
         description: |
            Date the card was started to be worked on
@@ -6973,16 +8195,19 @@ definitions:
            How much time has been spent on this
         type: number
         x-nullable: true
+      assigneeEffort:
+        type: object
+        x-nullable: true
       estimatedHours:
         description: |
            How many hours the card is estimated to take (Workload,
-           docs/Features/Workload/Workload.md). What is still to do is this
+           docs/Features/Workload/README.md). What is still to do is this
            less spentTime.
         type: number
         x-nullable: true
       billable:
         description: |
-           Budget and billing (docs/Features/Billing/Billing.md): false when the
+           Budget and billing (docs/Features/Billing/README.md): false when the
            card's time is not invoiced. Absent means billable.
         type: boolean
         x-nullable: true
@@ -7161,6 +8386,159 @@ definitions:
       - userId
       - type
       - showActivities
+  CardsCarddependencies:
+    type: object
+  CardsCustomfieldlinks:
+    type: object
+  CardsCustomfields:
+    type: object
+  CardsDrawings:
+    type: object
+  CardsGoogletaskorderbaseline:
+    type: object
+    properties:
+      since:
+        type: string
+      signature:
+        type: string
+    required:
+      - since
+      - signature
+  CardsGoogletaskparentbaseline:
+    type: object
+    properties:
+      since:
+        type: string
+      parent:
+        type: string
+    required:
+      - since
+      - parent
+  CardsJiraissuehistory:
+    type: object
+  CardsJiralabelbaseline:
+    type: object
+    properties:
+      since:
+        type: string
+      priorityId:
+        type: string
+      optionIds:
+        $ref: "#/definitions/CardsJiralabelbaselineOptionids"
+      localIds:
+        type: array
+        items:
+          type: string
+      remote:
+        type: array
+        items:
+          $ref: "#/definitions/CardsJiralabelbaselineRemote"
+    required:
+      - since
+      - localIds
+      - remote
+  CardsJiralabelbaselineOptionids:
+    type: object
+    properties:
+      components:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+      fixVersions:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+      versions:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+  CardsJiralabelbaselineRemote:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    required:
+      - id
+      - name
+  CardsJiraremotelinks:
+    type: object
+  CardsLocations:
+    type: object
+  CardsMstodolabelbaseline:
+    type: object
+    properties:
+      since:
+        type: string
+      localNames:
+        type: array
+        items:
+          type: string
+      categories:
+        type: array
+        items:
+          type: string
+      importance:
+        type: string
+        enum:
+          - low
+          - normal
+          - high
+    required:
+      - since
+      - localNames
+      - categories
+      - importance
+  CardsOpenprojecttimeentries:
+    type: object
+    properties:
+      id:
+        type: string
+      hours:
+        type: number
+      date:
+        type: string
+      author:
+        type: string
+      note:
+        type: string
+    required:
+      - id
+      - hours
+  CardsPlankalabelbaseline:
+    type: object
+    properties:
+      since:
+        type: string
+      localIds:
+        type: array
+        items:
+          type: string
+      remote:
+        type: array
+        items:
+          $ref: "#/definitions/CardsPlankalabelbaselineRemote"
+    required:
+      - since
+      - localIds
+      - remote
+  CardsPlankalabelbaselineRemote:
+    type: object
+    properties:
+      id:
+        type: string
+      localId:
+        type: string
+      name:
+        type: string
+    required:
+      - id
+      - localId
+      - name
   CardsPoker:
     type: object
     properties:
@@ -7244,12 +8622,26 @@ definitions:
         description: |
            poker estimation value
         type: number
+  CardsStickers:
+    type: object
   CardsSynclastsource:
     type: object
     properties:
+      reminderDate:
+        type: string
+      startDate:
+        type: string
+      startDateMapping:
+        type: string
+      dueDate:
+        type: string
+      dueComplete:
+        type: boolean
       title:
         type: string
       description:
+        type: string
+      descriptionHash:
         type: string
       estimate:
         type: number
@@ -7259,19 +8651,478 @@ definitions:
         type: number
       originalEstimateMapping:
         type: string
+      jiraWatchCount:
+        $ref: "#/definitions/CardsSynclastsourceJirawatchcount"
+      jiraVotes:
+        $ref: "#/definitions/CardsSynclastsourceJiravotes"
+      jiraEnvironment:
+        type: string
+      jiraEnvironmentMapping:
+        type: string
+      jiraCreator:
+        type: string
+      jiraCreatorMapping:
+        type: string
+      jiraIssueType:
+        type: string
+      jiraIssueTypeMapping:
+        type: string
+      jiraStatus:
+        type: string
+      jiraStatusMapping:
+        type: string
+      jiraStatusCategory:
+        type: string
+        enum:
+          - new
+          - indeterminate
+          - done
+      jiraStatusCategoryMapping:
+        type: string
+      jiraResolution:
+        type: string
+      jiraResolutionMapping:
+        type: string
+      jiraCreatedTimestamp:
+        type: string
+      jiraCreatedTimestampMapping:
+        type: string
+      jiraUpdatedTimestamp:
+        type: string
+      jiraUpdatedTimestampMapping:
+        type: string
+      jiraStatusCategoryChangedTimestamp:
+        type: string
+      jiraStatusCategoryChangedTimestampMapping:
+        type: string
+      jiraResolutionTimestamp:
+        type: string
+      jiraResolutionTimestampMapping:
+        type: string
+      jiraAssignee:
+        type: string
+      jiraAssigneeMapping:
+        type: string
+      jiraReporter:
+        type: string
+      jiraReporterMapping:
+        type: string
+      jiraWatchCountMapping:
+        type: string
+      jiraAggregateTimeSpent:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregatetimespent"
+      jiraAggregateTimeSpentMapping:
+        type: string
+      jiraAggregateRemainingEstimate:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregateremainingestimate"
+      jiraAggregateRemainingEstimateMapping:
+        type: string
+      jiraAggregateOriginalEstimate:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregateoriginalestimate"
+      jiraAggregateOriginalEstimateMapping:
+        type: string
+      jiraProgressElapsed:
+        $ref: "#/definitions/CardsSynclastsourceJiraprogresselapsed"
+      jiraProgressElapsedMapping:
+        type: string
+      jiraProgressTotal:
+        $ref: "#/definitions/CardsSynclastsourceJiraprogresstotal"
+      jiraProgressTotalMapping:
+        type: string
+      jiraAggregateProgressElapsed:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregateprogresselapsed"
+      jiraAggregateProgressElapsedMapping:
+        type: string
+      jiraAggregateProgressTotal:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregateprogresstotal"
+      jiraAggregateProgressTotalMapping:
+        type: string
+      jiraProgressPercent:
+        $ref: "#/definitions/CardsSynclastsourceJiraprogresspercent"
+      jiraProgressPercentMapping:
+        type: string
+      jiraAggregateProgressPercent:
+        $ref: "#/definitions/CardsSynclastsourceJiraaggregateprogresspercent"
+      jiraAggregateProgressPercentMapping:
+        type: string
+      jiraVotesMapping:
+        type: string
+      progress:
+        type: number
+      derivedStartDate:
+        type: string
+      derivedDueDate:
+        type: string
+      derivedStartDateMapping:
+        type: string
+      derivedDueDateMapping:
+        type: string
+      openProjectMilestone:
+        type: boolean
+      openProjectMilestoneMapping:
+        type: string
+      scheduleManually:
+        type: boolean
+      ignoreNonWorkingDays:
+        type: boolean
+      scheduleManuallyMapping:
+        type: string
+      createdAt:
+        type: string
+      createdAtMapping:
+        type: string
+      updatedAt:
+        type: string
+      updatedAtMapping:
+        type: string
+      budget:
+        type: string
+      budgetMapping:
+        type: string
+      projectPhase:
+        type: string
+      assignee:
+        type: string
+      assigneeMapping:
+        type: string
+      author:
+        type: string
+      authorMapping:
+        type: string
+      reporter:
+        type: string
+      reporterMapping:
+        type: string
+      authorReference:
+        type: string
+      authorReferenceMapping:
+        type: string
+      reporterReference:
+        type: string
+      reporterReferenceMapping:
+        type: string
+      responsible:
+        type: string
+      responsibleMapping:
+        type: string
+      projectPhaseMapping:
+        type: string
+      projectPhaseDefinition:
+        type: string
+      projectPhaseDefinitionMapping:
+        type: string
+      project:
+        type: string
+      projectMapping:
+        type: string
+      type:
+        type: string
+      typeMapping:
+        type: string
+      status:
+        type: string
+      statusMapping:
+        type: string
+      priority:
+        type: string
+      priorityMapping:
+        type: string
+      category:
+        type: string
+      categoryMapping:
+        type: string
+      labelReferences:
+        type: string
+      labelReferencesMapping:
+        type: string
+      categoryReferences:
+        type: string
+      categoryReferencesMapping:
+        type: string
+      targetVersionReferences:
+        type: string
+      targetVersionReferencesMapping:
+        type: string
+      observedVersionReferences:
+        type: string
+      observedVersionReferencesMapping:
+        type: string
+      relationsReference:
+        type: string
+      relationsReferenceMapping:
+        type: string
+      activitiesReference:
+        type: string
+      activitiesReferenceMapping:
+        type: string
+      watchersReference:
+        type: string
+      watchersReferenceMapping:
+        type: string
+      timeEntriesReference:
+        type: string
+      timeEntriesReferenceMapping:
+        type: string
+      attachmentsReference:
+        type: string
+      attachmentsReferenceMapping:
+        type: string
+      availableWatchersReference:
+        type: string
+      availableWatchersReferenceMapping:
+        type: string
+      availableRelationCandidatesReference:
+        type: string
+      availableRelationCandidatesReferenceMapping:
+        type: string
+      costsByTypeReference:
+        type: string
+      costsByTypeReferenceMapping:
+        type: string
+      costSummaryRecords:
+        type: string
+      costSummaryRecordsMapping:
+        type: string
+      meetingAgendaRecords:
+        type: string
+      meetingAgendaRecordsMapping:
+        type: string
+      overallCosts:
+        type: string
+      overallCostsMapping:
+        type: string
+      laborCosts:
+        type: string
+      laborCostsMapping:
+        type: string
+      materialCosts:
+        type: string
+      materialCostsMapping:
+        type: string
+      budgetReference:
+        type: string
+      budgetReferenceMapping:
+        type: string
+      projectPhaseReference:
+        type: string
+      projectPhaseReferenceMapping:
+        type: string
+      projectPhaseDefinitionReference:
+        type: string
+      projectPhaseDefinitionReferenceMapping:
+        type: string
+      projectReference:
+        type: string
+      projectReferenceMapping:
+        type: string
+      typeReference:
+        type: string
+      typeReferenceMapping:
+        type: string
+      statusReference:
+        type: string
+      statusReferenceMapping:
+        type: string
+      priorityReference:
+        type: string
+      priorityReferenceMapping:
+        type: string
+      parentReference:
+        type: string
+      parentReferenceMapping:
+        type: string
+      displayId:
+        type: string
+      displayIdMapping:
+        type: string
+      parentDisplayId:
+        type: string
+      parentDisplayIdMapping:
+        type: string
+      ancestors:
+        type: string
+      ancestorsMapping:
+        type: string
+      children:
+        type: string
+      childrenMapping:
+        type: string
+      allocatedPrincipals:
+        type: string
+      allocatedPrincipalsMapping:
+        type: string
+      schema:
+        type: string
+      schemaMapping:
+        type: string
+      self:
+        type: string
+      selfMapping:
+        type: string
+      customActions:
+        type: string
+      customActionsMapping:
+        type: string
+      customActionRecords:
+        type: string
+      customActionRecordsMapping:
+        type: string
+      revisionRecords:
+        type: string
+      revisionRecordsMapping:
+        type: string
+      fileLinks:
+        type: string
+      fileLinksMapping:
+        type: string
+      repositoryIssueRecords:
+        type: string
+      repositoryIssueRecordsMapping:
+        type: string
+      repositoryMergeRequestRecords:
+        type: string
+      repositoryMergeRequestRecordsMapping:
+        type: string
+      repositoryBranchRecords:
+        type: string
+      repositoryBranchRecordsMapping:
+        type: string
+      repositoryCommitRecords:
+        type: string
+      repositoryCommitRecordsMapping:
+        type: string
+      repositoryPipelineRecords:
+        type: string
+      repositoryPipelineRecordsMapping:
+        type: string
+      customFieldObjects:
+        type: string
+      customFieldObjectsMapping:
+        type: string
+      fileLinkRecords:
+        type: string
+      fileLinkRecordsMapping:
+        type: string
+      statusMetadata:
+        type: string
+      statusMetadataMapping:
+        type: string
+      activityReactionRecords:
+        type: string
+      activityReactionRecordsMapping:
+        type: string
+      relationRecords:
+        type: string
+      relationRecordsMapping:
+        type: string
+      revisions:
+        type: string
+      revisionsMapping:
+        type: string
+      markdown:
+        type: string
+      markdownMapping:
+        type: string
+      originSource:
+        type: string
+      originSourceMapping:
+        type: string
+      originId:
+        type: string
+      originIdMapping:
+        type: string
+      originHost:
+        type: string
+      originHostMapping:
+        type: string
+      originUrl:
+        type: string
+      originUrlMapping:
+        type: string
+      duration:
+        type: string
+      durationMapping:
+        type: string
+      readonly:
+        type: boolean
+      readonlyMapping:
+        type: string
+      hasProjectAttributes:
+        type: boolean
+      hasProjectAttributesMapping:
+        type: string
+      ignoreNonWorkingDaysMapping:
+        type: string
+      allocatedTime:
+        type: number
+      allocatedTimeMapping:
+        type: string
+      lockVersion:
+        $ref: "#/definitions/CardsSynclastsourceLockversion"
+      lockVersionMapping:
+        type: string
+      position:
+        type: number
+      positionMapping:
+        type: string
+      derivedEstimatedTime:
+        type: number
+      derivedRemainingTime:
+        type: number
+      derivedPercentageDone:
+        type: number
+      derivedEstimatedTimeMapping:
+        type: string
+      derivedRemainingTimeMapping:
+        type: string
+      derivedPercentageDoneMapping:
+        type: string
+      progressMapping:
+        type: string
       remainingEstimateMapping:
         type: string
       estimateMapping:
         type: string
       spentTime:
         type: number
+      openProjectCustomFields:
+        type: array
+        items:
+          $ref: "#/definitions/CardsSynclastsourceOpenprojectcustomfields"
       sprint:
         type: string
+      pastSprints:
+        type: array
+        items:
+          type: string
+          x-nullable: true
       releases:
         type: array
         items:
           type: string
           x-nullable: true
+  CardsSynclastsourceOpenprojectcustomfields:
+    type: object
+    properties:
+      _id:
+        type: string
+      value:
+        type: string
+      mapping:
+        type: string
+    required:
+      - _id
+      - value
+  CardsSynctodoistoccurrence:
+    type: object
+    properties:
+      since:
+        type: string
+      date:
+        type: string
+    required:
+      - since
+      - date
   CardsVote:
     type: object
     properties:
@@ -7301,22 +9152,58 @@ definitions:
       - question
       - public
       - allowNonBoardMembers
-  CardsDrawings:
-    type: object
-  CardsCustomfields:
-    type: object
-  CardsCustomfieldlinks:
-    type: object
-  CardsStickers:
-    type: object
-  CardsLocations:
-    type: object
-  CardsCarddependencies:
-    type: object
   ChecklistItems:
     type: object
     description:  An item in a checklist
     properties:
+      focalboardSyncSourceKey:
+        type: string
+        x-nullable: true
+      focalboardSyncBaseline:
+        $ref: "#/definitions/ChecklistItemsFocalboardsyncbaseline"
+        x-nullable: true
+      basecampSyncSourceKey:
+        type: string
+        x-nullable: true
+      basecampSyncBaseline:
+        $ref: "#/definitions/ChecklistItemsBasecampsyncbaseline"
+        x-nullable: true
+      fizzySyncSourceKey:
+        type: string
+        x-nullable: true
+      fizzySyncBaseline:
+        $ref: "#/definitions/ChecklistItemsFizzysyncbaseline"
+        x-nullable: true
+      plannerSyncSourceKey:
+        type: string
+        x-nullable: true
+      plannerSyncBaseline:
+        $ref: "#/definitions/ChecklistItemsPlannersyncbaseline"
+        x-nullable: true
+      businessmapSyncSourceKey:
+        type: string
+        x-nullable: true
+      businessmapSyncBaseline:
+        $ref: "#/definitions/ChecklistItemsBusinessmapsyncbaseline"
+        x-nullable: true
+      plankaSyncTitle:
+        type: string
+        x-nullable: true
+      plankaRemoteId:
+        type: string
+        x-nullable: true
+      plankaCreateStartedAt:
+        type: string
+        x-nullable: true
+      plankaSyncSourceKey:
+        type: string
+        x-nullable: true
+      plankaSyncSort:
+        type: number
+        x-nullable: true
+      plankaSyncFinished:
+        type: boolean
+        x-nullable: true
       title:
         description: |
            the text of the item
@@ -7382,6 +9269,75 @@ definitions:
       - checklistId
       - cardId
       - modifiedAt
+  ChecklistItemsBasecampsyncbaseline:
+    type: object
+    properties:
+      title:
+        type: string
+      sort:
+        type: number
+      isFinished:
+        type: boolean
+      dueAt:
+        type: string
+    required:
+      - title
+      - sort
+      - isFinished
+  ChecklistItemsBusinessmapsyncbaseline:
+    type: object
+    properties:
+      title:
+        type: string
+      sort:
+        type: number
+      isFinished:
+        type: boolean
+      dueAt:
+        type: string
+    required:
+      - title
+      - sort
+      - isFinished
+  ChecklistItemsFizzysyncbaseline:
+    type: object
+    properties:
+      title:
+        type: string
+      sort:
+        type: number
+      isFinished:
+        type: boolean
+    required:
+      - title
+      - sort
+      - isFinished
+  ChecklistItemsFocalboardsyncbaseline:
+    type: object
+    properties:
+      title:
+        type: string
+      sort:
+        type: number
+      isFinished:
+        type: boolean
+    required:
+      - title
+      - sort
+      - isFinished
+  ChecklistItemsPlannersyncbaseline:
+    type: object
+    properties:
+      title:
+        type: string
+      sort:
+        type: number
+      isFinished:
+        type: boolean
+    required:
+      - title
+      - sort
+      - isFinished
   Checklists:
     type: object
     description:  A Checklist
@@ -7399,10 +9355,28 @@ definitions:
            another card, and when the card moves to another board.
         type: string
         x-nullable: true
+      plankaRemoteId:
+        type: string
+        x-nullable: true
+      plankaCreateStartedAt:
+        type: string
+        x-nullable: true
+      plankaSyncSourceKey:
+        type: string
+        x-nullable: true
+      plankaSyncSort:
+        type: number
+        x-nullable: true
+      plankaSyncTitle:
+        type: string
+        x-nullable: true
       title:
         description: |
            the title of the checklist
         type: string
+      startAt:
+        type: string
+        x-nullable: true
       dueAt:
         type: string
         x-nullable: true
@@ -7572,6 +9546,22 @@ definitions:
   CustomFieldsSettings:
     type: object
     properties:
+      jiraDateOnly:
+        type: boolean
+      jiraCascade:
+        type: boolean
+      jiraLabels:
+        type: boolean
+      jiraSourceFieldName:
+        type: string
+      jiraSingleLine:
+        type: boolean
+      jiraRichText:
+        type: boolean
+      jiraUrl:
+        type: boolean
+      jiraDateTime:
+        type: boolean
       jiraTimeField:
         type: string
         enum:
@@ -7581,6 +9571,33 @@ definitions:
         type: string
       jiraEstimateUnit:
         type: string
+      openProjectChoiceBinding:
+        type: string
+      openProjectEmptyChoiceResource:
+        type: string
+        enum:
+          - principals
+          - versions
+          - custom_field_items
+          - custom_options
+      openProjectCommentKey:
+        type: string
+      openProjectDateOnly:
+        type: boolean
+      openProjectDerivedDate:
+        type: boolean
+      openProjectScalarType:
+        type: string
+        enum:
+          - integer
+          - float
+          - boolean
+          - string
+          - datetime
+      openProjectLink:
+        type: boolean
+      openProjectFormattable:
+        type: boolean
       currencyCode:
         type: string
       dropdownItems:
@@ -7718,6 +9735,15 @@ definitions:
       notificationDelivery:
         type: object
         x-nullable: true
+      signingSecret:
+        type: string
+        x-nullable: true
+      changedFields:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
       token:
         description: |
            token of the integration
@@ -7800,6 +9826,12 @@ definitions:
         description: |
            the board associated to this list
         type: string
+      entryRequirements:
+        type: array
+        items:
+          type: string
+          x-nullable: true
+        x-nullable: true
       swimlaneId:
         description: |
            the swimlane associated to this list. Optional for backward compatibility
@@ -7890,6 +9922,9 @@ definitions:
       syncCredentialFence:
         type: string
         x-nullable: true
+      importSyncStatus:
+        $ref: "#/definitions/ListsImportsyncstatus"
+        x-nullable: true
       syncSource:
         $ref: "#/definitions/ListsSyncsource"
         x-nullable: true
@@ -7907,12 +9942,23 @@ definitions:
       - createdAt
       - modifiedAt
       - type
+  ListsImportsyncstatus:
+    type: object
+    properties:
+      sourceKey:
+        type: string
+      statusId:
+        type: string
+    required:
+      - sourceKey
+      - statusId
   ListsSyncsource:
     type: object
     properties:
       type:
         description: |
-           which parser/fetcher to use: 'jira' | 'github' | 'gitlab' | 'gitea'
+           which parser/fetcher to use: 'jira' | 'github' | 'gitlab' | 'gitea' |
+           'forgejo' | 'openproject'
         type: string
       url:
         description: |
@@ -7921,7 +9967,11 @@ definitions:
       projectKey:
         description: |
            Jira project key, or "owner/repo" for GitHub/Gitea, or numeric project
-           id for GitLab
+           id for GitLab, or the project's id or identifier for OpenProject
+        type: string
+      statusId:
+        type: string
+      filterId:
         type: string
       timeMappingIdentities:
         type: object
@@ -7947,10 +9997,36 @@ definitions:
         type: boolean
       writeBack:
         type: boolean
+      openProjectTimeActivityId:
+        $ref: "#/definitions/ListsSyncsourceOpenprojecttimeactivityid"
+      openProjectTimeSince:
+        type: string
+      jiraServicePublicCommentsSince:
+        type: string
+      plankaLabelWriteBackSince:
+        type: string
+      msTodoLabelWriteBackSince:
+        type: string
+      jiraLabelWriteBackSince:
+        type: string
       writeBackSince:
+        type: string
+      trelloStateSince:
+        type: string
+      mstodoStateSince:
+        type: string
+      googleTaskOrderWriteBackSince:
+        type: string
+      googleTaskParentWriteBackSince:
+        type: string
+      googleTasksStateSince:
+        type: string
+      todoistStateSince:
         type: string
       enabled:
         type: boolean
+      notionBodyAfter:
+        type: string
       lastSyncedAt:
         type: string
       lastSyncError:
@@ -8338,6 +10414,12 @@ definitions:
           - dd-mm-yyyy-date-only
           - mm-dd-yyyy-date-only
         x-nullable: true
+      showCardAvatarFullNames:
+        type: boolean
+        x-nullable: true
+      showMinicardAvatarFullNames:
+        type: boolean
+        x-nullable: true
       hideBoardMemberList:
         type: boolean
         x-nullable: true
@@ -8377,11 +10459,17 @@ definitions:
       oidcBtnText:
         type: string
         x-nullable: true
+      allowDomainInvitations:
+        type: boolean
+        x-nullable: true
       mailDomainName:
         type: string
         x-nullable: true
       legalNotice:
         type: string
+        x-nullable: true
+      commentEditorHints:
+        type: object
         x-nullable: true
       customPrivateBoardDesc:
         type: string
@@ -8520,6 +10608,8 @@ definitions:
       - defaultAuthenticationMethod
       - createdAt
       - modifiedAt
+  SettingsFeatureprofiles:
+    type: object
   SettingsMailserver:
     type: object
     properties:
@@ -8545,8 +10635,6 @@ definitions:
         type: object
       passwordSet:
         type: object
-  SettingsFeatureprofiles:
-    type: object
   Swimlanes:
     type: object
     description:  A swimlane is an line in the kaban board.
@@ -8792,6 +10880,14 @@ definitions:
            anything else (server/passwordChangeRequired.js)
         type: boolean
         x-nullable: true
+      legalAcceptances:
+        description: |
+           the versions of the terms and the privacy notice this account
+           accepted: { terms: { version, at }, privacy: { version, at } }
+           (models/lib/legalAcceptance.js, WP-8). Without this the schema
+           silently dropped every acceptance.
+        type: object
+        x-nullable: true
       authenticationMethod:
         description: |
            authentication method of the user
@@ -8819,6 +10915,12 @@ definitions:
            (models/lib/inactiveUsers.js)
         type: string
         x-nullable: true
+      loginDisabledAt:
+        description: |
+           when loginDisabled was set for inactivity; USERS_ANONYMIZE_INACTIVE_AFTER_DAYS
+           counts from it, and enabling the account clears it
+        type: string
+        x-nullable: true
       loginDisabledReason:
         description: |
            why loginDisabled was set automatically: 'inactive'
@@ -8843,6 +10945,45 @@ definitions:
       - createdAt
       - modifiedAt
       - authenticationMethod
+  UsersEmails:
+    type: object
+    properties:
+      address:
+        description: |
+           The email address
+        type: string
+      verified:
+        description: |
+           Has the email been verified
+        type: boolean
+    required:
+      - address
+      - verified
+  UsersOrgs:
+    type: object
+    properties:
+      orgId:
+        description: |
+           The uniq ID of the organization
+        type: string
+      orgDisplayName:
+        description: |
+           The display name of the organization
+        type: string
+      isAdmin:
+        description: |
+           Multitenancy option D (docs/Design/Multitenancy/Multitenancy.md): this user
+           is a per-tenant Global Admin OF THIS ORGANIZATION - they may administer its
+           people and its backups, and nothing else. It is deliberately a flag on the
+           membership the user already has rather than a second membership list.
+           It NEVER implies the site-wide `isAdmin` flag, and a per-tenant admin can
+           never grant that one (models/lib/tenantAdmin.js).
+        type: boolean
+    required:
+      - orgId
+      - orgDisplayName
+  UsersPasskeys:
+    type: object
   UsersProfile:
     type: object
     properties:
@@ -9459,7 +11600,7 @@ definitions:
            When this user last opened each board: { <boardId>: Date }, at most
            500 boards. Board menu -> Since your last visit lists what changed
            after the visit before the current one
-           (docs/Features/General/Since-Last-Visit/Since-Last-Visit.md); written
+           (docs/Features/Since-Last-Visit/README.md); written
            only by boards.markVisited.
         type: object
       dismissedRuleSuggestions:
@@ -9549,75 +11690,9 @@ definitions:
       - verticalScrollbars
       - showWeekOfYear
       - cardZoom
-  UsersSessiondata:
-    type: object
-    properties:
-      totalHits:
-        description: |
-           Total hits from last searchquery['members.userId'] = Meteor.userId();
-           last hit that was returned
-        type: number
-  UsersOrgs:
-    type: object
-    properties:
-      orgId:
-        description: |
-           The uniq ID of the organization
-        type: string
-      orgDisplayName:
-        description: |
-           The display name of the organization
-        type: string
-      isAdmin:
-        description: |
-           Multitenancy option D (docs/Design/Multitenancy/Multitenancy.md): this user
-           is a per-tenant Global Admin OF THIS ORGANIZATION - they may administer its
-           people and its backups, and nothing else. It is deliberately a flag on the
-           membership the user already has rather than a second membership list.
-           It NEVER implies the site-wide `isAdmin` flag, and a per-tenant admin can
-           never grant that one (models/lib/tenantAdmin.js).
-        type: boolean
-    required:
-      - orgId
-      - orgDisplayName
-  UsersTeams:
-    type: object
-    properties:
-      teamId:
-        description: |
-           The uniq ID of the team
-        type: string
-      teamDisplayName:
-        description: |
-           The display name of the team
-        type: string
-      isAdmin:
-        description: |
-           #802: this member administers this team's members in All Boards, as
-           orgs.$.isAdmin does for an organization (models/lib/groupMembers.js).
-        type: boolean
-    required:
-      - teamId
-      - teamDisplayName
-  UsersEmails:
-    type: object
-    properties:
-      address:
-        description: |
-           The email address
-        type: string
-      verified:
-        description: |
-           Has the email been verified
-        type: boolean
-    required:
-      - address
-      - verified
-  UsersPasskeys:
-    type: object
-  UsersWebpushsubscriptions:
-    type: object
   UsersProfileBoardworkspacestree:
+    type: object
+  UsersProfileMydependencies:
     type: object
   UsersProfileNotifications:
     type: object
@@ -9652,5 +11727,32 @@ definitions:
     required:
       - url
       - title
-  UsersProfileMydependencies:
+  UsersSessiondata:
+    type: object
+    properties:
+      totalHits:
+        description: |
+           Total hits from last searchquery['members.userId'] = Meteor.userId();
+           last hit that was returned
+        type: number
+  UsersTeams:
+    type: object
+    properties:
+      teamId:
+        description: |
+           The uniq ID of the team
+        type: string
+      teamDisplayName:
+        description: |
+           The display name of the team
+        type: string
+      isAdmin:
+        description: |
+           #802: this member administers this team's members in All Boards, as
+           orgs.$.isAdmin does for an organization (models/lib/groupMembers.js).
+        type: boolean
+    required:
+      - teamId
+      - teamDisplayName
+  UsersWebpushsubscriptions:
     type: object

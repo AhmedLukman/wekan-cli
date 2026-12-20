@@ -217,6 +217,7 @@ async fn invoke(client: &WekanClient, operation: usize) -> Result<(), ClientErro
                     "card-1",
                     "field-1",
                     &SetCardCustomFieldRequest::default(),
+                    &"123".parse().unwrap(),
                     &token,
                 )
                 .await?;
@@ -321,6 +322,26 @@ async fn every_response_object_rejects_unknown_fields_and_bad_acknowledgements()
             }
             for (field, value) in [
                 ("jiraTimeField", json!(false)),
+                ("jiraDateOnly", json!(42)),
+                ("jiraCascade", json!(42)),
+                ("jiraLabels", json!(42)),
+                ("jiraSourceFieldName", json!(42)),
+                ("jiraSingleLine", json!(42)),
+                ("jiraRichText", json!(42)),
+                ("jiraUrl", json!(42)),
+                ("jiraDateTime", json!(42)),
+                ("openProjectChoiceBinding", json!(42)),
+                ("openProjectEmptyChoiceResource", json!(42)),
+                ("openProjectCommentKey", json!(42)),
+                ("openProjectDateOnly", json!(42)),
+                ("openProjectDerivedDate", json!(42)),
+                ("openProjectScalarType", json!(42)),
+                ("openProjectLink", json!(42)),
+                ("openProjectFormattable", json!(42)),
+                (
+                    "dropdownItems",
+                    json!([{"_id":"i","name":"N","openProjectWeight":1}]),
+                ),
                 ("jiraEstimateFieldId", json!(42)),
                 ("jiraEstimateUnit", json!([])),
                 ("currencyCode", json!(42)),
@@ -443,6 +464,7 @@ async fn exact_card_and_dropdown_inputs_are_not_coerced_or_retried() {
                 &SetCardCustomFieldRequest {
                     value: Some(value.clone()),
                 },
+                &"123".parse().unwrap(),
                 &SecretString::from("token".to_owned()),
             )
             .await
@@ -641,6 +663,7 @@ async fn dot_only_dropdown_ids_are_rejected_without_http() {
                     "card-1",
                     item,
                     &SetCardCustomFieldRequest::default(),
+                    &"123".parse().unwrap(),
                     &token,
                 )
                 .await

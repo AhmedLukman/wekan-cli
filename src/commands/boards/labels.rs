@@ -1,15 +1,22 @@
 use crate::{
     client::{
-        WekanClientFactory,
+        Revision, WekanClientFactory,
         boards::labels::{AddBoardLabelRequest, LABEL_COLORS},
     },
-    command_result::{BoardDetailLabel, BoardLabelAdded, BoardLabelCollection, CommandSuccess},
+    command_result::{
+        BoardDetailLabel, BoardLabelAdded, BoardLabelCollection, BoardLabelDeleted,
+        CancellationSuccess, CommandSuccess, DestructiveOperation,
+    },
     commands::{
         authenticated::AuthenticatedContext, client_error::map_client_error_with_not_found,
         custom_fields::non_empty,
     },
     credentials::CredentialStore,
     error::AppError,
+    input::{
+        ConfirmationArgs, ConfirmationDecision, ConfirmationProvider, ConfirmationRequest,
+        confirm_or_skip, escape_terminal_text,
+    },
     redaction::Redactor,
 };
 use clap::{Args, Subcommand};
@@ -22,6 +29,10 @@ pub struct LabelArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum LabelCommand {
+    /// Remove a board label and its card assignments. Requires board or site administration.
+    ///
+    /// Wekan v13.65 can disable your account if it denies this request for lack of administrator access.
+    Delete(DeleteArgs),
     /// List labels in stored board order.
     List(Target),
     /// Add or reuse a label with the same name and color. Requires board administration.
@@ -47,14 +58,69 @@ pub struct AddArgs {
     color: Option<String>,
 }
 
+#[derive(Debug, Args)]
+pub struct DeleteArgs {
+    #[command(flatten)]
+    target: Target,
+    #[arg(value_parser = non_empty)]
+    label_id: String,
+    /// Revision returned by board get.
+    #[arg(long)]
+    revision: Revision,
+    #[command(flatten)]
+    confirmation: ConfirmationArgs,
+}
+
 pub(super) async fn dispatch(
     command: LabelCommand,
     factory: &WekanClientFactory,
     store: &dyn CredentialStore,
+    confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(factory, store)?;
     let redactor = Redactor::with_secret(context.record().token());
     match command {
+        LabelCommand::Delete(args) => {
+            let _guard = context.guard_deletion(store, "board label deletion")?;
+            let operation = DestructiveOperation::BoardLabelDelete;
+            let prompt = ConfirmationRequest::new(
+                operation,
+                format!(
+                    "Only board or site administrators can delete labels. Wekan can disable your account if access is denied. Remove label {} from board {} and its cards?",
+                    escape_terminal_text(&args.label_id),
+                    escape_terminal_text(&args.target.board_id)
+                ),
+            );
+            if confirm_or_skip(&args.confirmation, confirmation, &prompt)?
+                == ConfirmationDecision::Cancelled
+            {
+                return Ok(CommandSuccess::Cancelled(CancellationSuccess::new(
+                    operation,
+                )));
+            }
+            context
+                .client()
+                .delete_board_label(
+                    &args.target.board_id,
+                    &args.label_id,
+                    &args.revision,
+                    context.record().token(),
+                )
+                .await
+                .map_err(|error| {
+                    map_client_error_with_not_found(
+                        error,
+                        &redactor,
+                        "board label deletion",
+                        "the requested Wekan board or label was not found",
+                    )
+                })?;
+            Ok(CommandSuccess::BoardLabelDeleted(BoardLabelDeleted {
+                board_id: args.target.board_id,
+                label_id: args.label_id,
+                deleted: true,
+            }))
+        }
         LabelCommand::List(target) => {
             let board = context
                 .client()
@@ -73,13 +139,7 @@ pub(super) async fn dispatch(
                 labels: board
                     .labels
                     .into_iter()
-                    .map(|label| BoardDetailLabel {
-                        due_at: label.due_at,
-                        shared_label_id: label.shared_label_id,
-                        label_id: label.label_id,
-                        name: label.name,
-                        color: label.color,
-                    })
+                    .map(BoardDetailLabel::from)
                     .collect(),
             }))
         }

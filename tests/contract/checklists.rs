@@ -13,15 +13,96 @@ use wiremock::{
 use super::{client, client_from_url};
 
 fn checklist() -> Value {
-    json!({"_id":"checklist-1", "cardId":"card-1", "boardId":"board-1", "title":"Release",
+    json!({"startAt":null,"dueAt":null,"_id":"checklist-1", "cardId":"card-1", "boardId":"board-1", "title":"Release",
         "createdAt":"2030-01-02T03:04:05Z", "modifiedAt":"2030-01-02T03:04:05Z", "sort":0,
-        "items":[{"_id":"item-1", "title":"Verify", "isFinished":false}]})
+        "items":[{"dueAt":null,"_id":"item-1", "title":"Verify", "isFinished":false}]})
 }
 
 fn item() -> Value {
     json!({"_id":"item-1", "title":"Verify", "sort":-1.5, "isFinished":false,
         "checklistId":"checklist-1", "cardId":"card-1", "boardId":"board-1",
         "createdAt":"2030-01-02T03:04:05Z", "modifiedAt":"2030-01-02T03:04:05Z"})
+}
+
+#[tokio::test]
+async fn planner_item_metadata_is_optional_and_strict() {
+    let server = MockServer::start().await;
+    let mut response = item();
+    response["plannerSyncSourceKey"] = json!("key");
+    response["plannerSyncBaseline"] = json!({"title":"Remote","sort":1,"isFinished":false});
+    let client = client(&server);
+    let token = super::user_token();
+    for (pointer, bad) in [
+        ("/plannerSyncSourceKey", Value::Null),
+        ("/plannerSyncSourceKey", json!(42)),
+        ("/plannerSyncBaseline", Value::Null),
+        ("/plannerSyncBaseline", json!(["Remote", 1, false])),
+        ("/plannerSyncBaseline", json!({"sort":1,"isFinished":false})),
+        (
+            "/plannerSyncBaseline",
+            json!({"title":"Remote","sort":1,"isFinished":false,"unmapped":1}),
+        ),
+        ("/plannerSyncBaseline/title", json!(false)),
+        ("/plannerSyncBaseline/sort", json!("1")),
+        ("/plannerSyncBaseline/isFinished", json!(0)),
+    ] {
+        server.reset().await;
+        let mut invalid = response.clone();
+        *invalid.pointer_mut(pointer).unwrap() = bad;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(invalid))
+            .mount(&server)
+            .await;
+        let result = client
+            .checklist_item("board-1", "card-1", "checklist-1", "item-1", &token)
+            .await;
+        assert!(
+            matches!(result, Err(ClientError::Protocol { .. })),
+            "{pointer}"
+        );
+    }
+    for body in [item(), response] {
+        server.reset().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&body))
+            .mount(&server)
+            .await;
+        let read = client
+            .checklist_item("board-1", "card-1", "checklist-1", "item-1", &token)
+            .await
+            .unwrap();
+        assert_eq!(
+            read.planner_sync_source_key.as_deref(),
+            body["plannerSyncSourceKey"].as_str()
+        );
+        assert_eq!(
+            read.planner_sync_baseline.map(|v| v.is_finished),
+            body["plannerSyncBaseline"]["isFinished"].as_bool()
+        );
+    }
+}
+
+#[test]
+fn synced_item_due_dates_are_specific_to_basecamp_and_businessmap() {
+    for provider in ["focalboard", "fizzy", "basecamp", "businessmap"] {
+        let mut doc = item();
+        let key = format!("{provider}SyncBaseline");
+        doc[format!("{provider}SyncSourceKey")] = json!("key");
+        doc[&key] = json!({"title":"Task","sort":0,"isFinished":false});
+        serde_json::from_value::<ChecklistItemDocument>(doc.clone()).unwrap();
+        doc[&key]["dueAt"] = json!("2026-12-10T00:00:00Z");
+        assert_eq!(
+            serde_json::from_value::<ChecklistItemDocument>(doc.clone()).is_ok(),
+            matches!(provider, "basecamp" | "businessmap")
+        );
+        for bad in [Value::Null, json!("invalid"), json!(7)] {
+            doc[&key]["dueAt"] = bad;
+            assert!(serde_json::from_value::<ChecklistItemDocument>(doc.clone()).is_err());
+        }
+        doc[&key].as_object_mut().unwrap().remove("dueAt");
+        doc[&key]["unknown"] = json!(true);
+        assert!(serde_json::from_value::<ChecklistItemDocument>(doc).is_err());
+    }
 }
 
 #[tokio::test]
@@ -286,6 +367,7 @@ async fn checklist_requests_preserve_every_corrected_json_union_form() {
                 &CreateChecklistRequest {
                     title: Some("  Release  ".to_owned()),
                     items: Some(serde_json::from_value(items).unwrap()),
+                    ..Default::default()
                 },
                 &token,
             )
@@ -542,6 +624,43 @@ async fn checklist_reads_preserve_denormalized_source_board_ids() {
         .await
         .unwrap();
     assert_eq!(item.board_id.as_deref(), Some("source-board"));
+}
+
+#[test]
+fn synchronized_checklists_require_nullable_deadlines_and_typed_metadata() {
+    let mut list = checklist();
+    let mut task = item();
+    for (key, value) in [
+        ("plankaRemoteId", json!("remote")),
+        ("plankaSyncTitle", json!("Original")),
+        ("plankaSyncSort", json!(1.5)),
+        ("plankaSyncSourceKey", json!("source")),
+        ("plankaCreateStartedAt", json!("2030-01-02T03:04:05Z")),
+    ] {
+        list[key] = value.clone();
+        task[key] = value;
+        let mut bad_list = list.clone();
+        let mut bad_task = task.clone();
+        bad_list[key] = json!({});
+        bad_task[key] = json!({});
+        assert!(serde_json::from_value::<ChecklistDocument>(bad_list).is_err());
+        assert!(serde_json::from_value::<ChecklistItemDocument>(bad_task).is_err());
+    }
+    task["plankaSyncFinished"] = json!(false);
+    serde_json::from_value::<ChecklistItemDocument>(task.clone()).unwrap();
+    task["plankaSyncFinished"] = json!("false");
+    assert!(serde_json::from_value::<ChecklistItemDocument>(task).is_err());
+    serde_json::from_value::<ChecklistDocument>(list.clone()).unwrap();
+    for (path, field) in [("", "startAt"), ("", "dueAt"), ("/items/0", "dueAt")] {
+        let mut missing = list.clone();
+        missing
+            .pointer_mut(path)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(serde_json::from_value::<ChecklistDocument>(missing).is_err());
+    }
 }
 
 #[test]

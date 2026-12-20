@@ -1,0 +1,13 @@
+{
+  "project": {
+    "id": "5ab875be5a4a07732d123456",
+    "name": "Catalog board"
+  },
+  "tasks": [
+    {
+      "id": "5ab875be5a4a07732d123457",
+      "title": "Catalog card",
+      "projectId": "5ab875be5a4a07732d123456"
+    }
+  ]
+}

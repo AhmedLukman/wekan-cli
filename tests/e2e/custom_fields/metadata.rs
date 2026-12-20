@@ -137,8 +137,71 @@ pub(super) async fn verify(server: &str) {
     .await
     .unwrap();
     let nullable = nullable["custom_field_id"].as_str().unwrap();
+    let metadata = json!({
+        "jiraDateOnly": true,
+        "jiraCascade": true,
+        "jiraLabels": true,
+        "jiraSourceFieldName": "Testing",
+        "jiraSingleLine": true,
+        "jiraRichText": true,
+        "jiraUrl": true,
+        "jiraDateTime": true,
+        "openProjectChoiceBinding": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "openProjectEmptyChoiceResource": "versions",
+        "openProjectCommentKey": "customField1",
+        "openProjectDateOnly": true,
+        "openProjectDerivedDate": true,
+        "openProjectScalarType": "String",
+        "openProjectLink": true,
+        "openProjectFormattable": true,
+        "dropdownItems": [
+            {
+                "_id": "a",
+                "name": "A",
+                "openProjectParentHref": "/api/v3/custom_field_items/1",
+                "openProjectLabel": "Choice",
+                "openProjectShort": "C",
+                "openProjectWeight": "1",
+                "openProjectUnweighted": false,
+                "openProjectHref": "/api/v3/custom_field_items/2"
+            }
+        ]
+    });
+    let created = run(
+        &app,
+        &server,
+        &[
+            "custom-field",
+            "create",
+            "--board",
+            board,
+            "--name",
+            "Imported choices",
+            "--type",
+            "dropdown",
+            "--settings",
+            &metadata.to_string(),
+        ],
+    )
+    .await
+    .unwrap();
+    let field_id = created["custom_field_id"].as_str().unwrap();
+    let read = run(
+        &app,
+        &server,
+        &["custom-field", "get", field_id, "--board", board],
+    )
+    .await
+    .unwrap();
+    assert_eq!(read["settings"]["jira_date_only"], true);
+    assert_eq!(read["settings"]["open_project_scalar_type"], "String");
+    assert_eq!(
+        read["settings"]["dropdown_items"][0]["open_project_label"],
+        "Choice"
+    );
     let exported = native_export(&app, &server, board).await.unwrap();
     let exported_multi = exported_field(&exported, multi);
+    assert_eq!(exported_field(&exported, field_id)["settings"], metadata);
     assert_eq!(exported_multi["type"], "dropdownMultiSelect");
     assert_eq!(
         exported_multi["settings"]["dropdownItems"]
@@ -158,7 +221,7 @@ pub(super) async fn verify(server: &str) {
 
     // This is the actual Jira creator, not a seeded response or a DTO-only fixture.
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/requests/custom-fields-jira-v12.57.json");
+        .join("tests/fixtures/requests/custom-fields-jira-v13.65.json");
     let imported = run(
         &app,
         &server,
@@ -199,12 +262,16 @@ pub(super) async fn verify(server: &str) {
     let fields = listed["custom_fields"].as_array().unwrap();
     assert_eq!(
         fields.len(),
-        3,
-        "Jira must create its numeric estimate and two time fields"
+        4,
+        "Jira must create its source status, numeric estimate and two time fields"
     );
     let mut estimate_id = None;
     for summary in fields {
-        assert_eq!(summary["field_type"], "number");
+        let source_status = summary["name"] == "Jira source status";
+        assert_eq!(
+            summary["field_type"],
+            if source_status { "text" } else { "number" }
+        );
         let id = summary["custom_field_id"].as_str().unwrap();
         let shown = run(
             &reader,
@@ -215,6 +282,7 @@ pub(super) async fn verify(server: &str) {
         .unwrap();
         let settings = &shown["settings"];
         match summary["name"].as_str().unwrap() {
+            "Jira source status" => assert_eq!(settings["jira_time_field"], Value::Null),
             "Jira estimate (points)" => {
                 assert_eq!(settings["jira_estimate_field_id"], "customfield_10001");
                 assert_eq!(settings["jira_estimate_unit"], "points");
@@ -236,7 +304,7 @@ pub(super) async fn verify(server: &str) {
         json!({"jiraEstimateFieldId":"customfield_10001","jiraEstimateUnit":"points"})
     );
     for field in exported["customFields"].as_array().unwrap() {
-        if field["_id"] != estimate_id {
+        if field["_id"] != estimate_id && field["name"] != "Jira source status" {
             assert!(matches!(
                 field["settings"]["jiraTimeField"].as_str(),
                 Some("original" | "remaining")

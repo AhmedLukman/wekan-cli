@@ -135,24 +135,50 @@ pub const BOARD_FIELDS: [&str; 20] = [
 ];
 
 #[derive(Debug, Args)]
-pub struct DeliveryArgs {
+pub struct ExportFile {
     /// Destination file path, or - for validated raw stdout.
     #[arg(long)]
     pub destination: std::path::PathBuf,
     /// Atomically replace an existing file after validation succeeds.
     #[arg(long)]
     pub overwrite: bool,
+    /// Override the 30-second request timeout.
+    #[arg(long, value_name = "SECONDS", value_parser = positive_timeout)]
+    pub timeout: Option<Duration>,
+}
+
+#[derive(Debug, Args)]
+pub struct DeliveryArgs {
+    #[command(flatten)]
+    pub file: ExportFile,
     /// Send the stored token as authToken instead of Bearer authentication.
     #[arg(long, conflicts_with = "no_auth")]
     pub auth_token_query: bool,
     /// Export without loading or sending a credential (for public boards).
     #[arg(long, conflicts_with = "auth_token_query")]
     pub no_auth: bool,
-    /// Override the 30-second request timeout.
-    #[arg(long, value_name = "SECONDS", value_parser = positive_timeout)]
-    pub timeout: Option<Duration>,
 }
-impl DeliveryArgs {
+
+#[derive(Debug, Args)]
+pub struct PrivateDelivery {
+    #[command(flatten)]
+    pub file: ExportFile,
+    /// Allow Wekan's required authToken query parameter. URLs can appear in server logs.
+    #[arg(long, required = true)]
+    auth_token_query: bool,
+}
+
+impl From<PrivateDelivery> for DeliveryArgs {
+    fn from(args: PrivateDelivery) -> Self {
+        Self {
+            file: args.file,
+            auth_token_query: args.auth_token_query,
+            no_auth: false,
+        }
+    }
+}
+
+impl ExportFile {
     pub(crate) fn is_stdout(&self) -> bool {
         self.destination == Path::new("-")
     }
@@ -198,6 +224,20 @@ impl LocaleArgs {
 pub(crate) fn identifier(value: &str) -> Result<String, String> {
     super::transfer::identifier(value)
 }
+pub(crate) fn card_scope_id(value: &str) -> Result<String, String> {
+    if let Some(hex) = value
+        .strip_prefix("sync-replacement-")
+        .or_else(|| value.strip_prefix("sync-"))
+        && hex.len() == 64
+        && hex
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Ok(value.into());
+    }
+    scope_id(value).map_err(|_| "expected a scope ID or a synchronized Wekan card ID".to_owned())
+}
+
 pub(crate) fn scope_id(value: &str) -> Result<String, String> {
     if value.is_empty()
         || value.len() > 64
@@ -248,8 +288,13 @@ pub(crate) async fn execute(
     factory: &WekanClientFactory,
     store: &dyn CredentialStore,
 ) -> Result<CommandSuccess, AppError> {
+    let DeliveryArgs {
+        file: delivery,
+        auth_token_query,
+        no_auth,
+    } = delivery;
     delivery.validate()?;
-    let context = if delivery.no_auth {
+    let context = if no_auth {
         None
     } else {
         Some(AuthenticatedContext::load(factory, store)?)
@@ -276,10 +321,20 @@ pub(crate) async fn execute(
         format,
         request,
         token,
-        query_token: delivery.auth_token_query,
+        query_token: auth_token_query,
         timeout: delivery.timeout,
     };
     let response = match &target {
+        ExportTarget::Personal => {
+            client
+                .export_personal_data(options, staged.as_file_mut())
+                .await
+        }
+        ExportTarget::Admin { dataset } => {
+            client
+                .export_admin_csv(dataset, options, staged.as_file_mut())
+                .await
+        }
         ExportTarget::Chart {
             board_id,
             chart_key,
@@ -323,7 +378,13 @@ pub(crate) async fn execute(
                 error,
                 &redactor,
                 "export",
-                "the export board or scoped resource was not found",
+                match &target {
+                    ExportTarget::Personal => "the requested Wekan user was not found",
+                    ExportTarget::Admin { .. } => {
+                        "the requested administrator report was not found"
+                    }
+                    _ => "the export board or scoped resource was not found",
+                },
             )
         }
         ExportError::Io(error) => file_error("stage or validate", error),

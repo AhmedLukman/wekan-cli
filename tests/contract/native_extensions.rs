@@ -44,6 +44,243 @@ fn strict<T: DeserializeOwned>(value: Value, required: &[&str], nested: &[&str])
 }
 
 #[test]
+fn stored_card_sync_data_is_optional_and_strict() {
+    use wekan_cli::client::cards::CardDocument;
+    let mut card = super::responses::complete_card_response();
+    strict::<CardDocument>(card.clone(), &[], &[]);
+    let since = "2026-12-11T16:45:00.000Z";
+    card["syncLastSource"] = json!({
+        "jiraStatus":"Open","jiraResolution":null,"jiraVotes":3,"jiraStatusCategory":"new",
+        "progress":null,"pastSprints":["old"],"scheduleManually":false,"type":"Task",
+        "openProjectCustomFields":[{"_id":"cf","value":"42"}]
+    });
+    card["openProjectTimeEntries"] = json!([{"id":"4","hours":1.5}]);
+    card["openProjectTimeEntriesOmitted"] = json!(0);
+    card["jiraSyncedMemberIds"] = json!(["member"]);
+    card["syncTodoistOccurrence"] = json!({"since":since,"date":"2026-12-11"});
+    card["googleTaskParentBaseline"] = json!({"since":since,"parent":""});
+    card["googleTaskOrderBaseline"] = json!({"since":since,"signature":"order"});
+    card["jiraLabelBaseline"] = json!({"since":since,"localIds":["x"],"remote":[{"id":"x","name":"Priority"}],"optionIds":{"versions":["4"]}});
+    card["plankaLabelBaseline"] =
+        json!({"since":since,"localIds":[],"remote":[{"id":"y","localId":"z","name":"Test"}]});
+    card["msTodoLabelBaseline"] =
+        json!({"since":since,"localNames":[],"categories":[],"importance":"normal"});
+    strict::<CardDocument>(
+        card.clone(),
+        &[],
+        &[
+            "/syncLastSource",
+            "/syncLastSource/openProjectCustomFields/0",
+            "/openProjectTimeEntries/0",
+            "/syncTodoistOccurrence",
+            "/googleTaskParentBaseline",
+            "/googleTaskOrderBaseline",
+            "/jiraLabelBaseline",
+            "/jiraLabelBaseline/optionIds",
+            "/jiraLabelBaseline/remote/0",
+            "/plankaLabelBaseline",
+            "/plankaLabelBaseline/remote/0",
+            "/msTodoLabelBaseline",
+        ],
+    );
+    for (pointer, value) in [
+        ("/syncLastSource/jiraStatus", json!(7)),
+        ("/syncLastSource/jiraStatusCategory", json!("future")),
+        ("/syncLastSource/jiraVotes", json!(1.5)),
+        ("/syncLastSource/progress", json!("50")),
+        ("/syncLastSource/pastSprints", json!([7])),
+        (
+            "/syncLastSource/openProjectCustomFields",
+            json!([{"_id":"x"}]),
+        ),
+        ("/jiraSyncedMemberIds", json!([null])),
+        ("/openProjectTimeEntriesOmitted", json!(-1)),
+        ("/openProjectTimeEntries/0/hours", json!("1h")),
+        ("/openProjectTimeEntries", json!([["1", 3]])),
+        ("/plankaLabelBaseline/since", json!("yesterday")),
+        ("/msTodoLabelBaseline/importance", json!("middle")),
+    ] {
+        let mut bad = card.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        assert!(
+            serde_json::from_value::<CardDocument>(bad).is_err(),
+            "{pointer}"
+        );
+    }
+}
+
+#[test]
+fn legal_acceptances_and_inactivity_dates_are_typed() {
+    use wekan_cli::client::users::{LegalAcceptance, UserRecord};
+    let date = "2026-10-02T00:00:00Z";
+    let accepted = json!({"version":1,"at":date});
+    strict::<LegalAcceptance>(accepted.clone(), &["version", "at"], &[]);
+    strict::<UserRecord>(json!({"_id":"u"}), &["_id"], &[]);
+    strict::<UserRecord>(
+        json!({"_id":"u","legalAcceptances":{"terms":accepted,"privacy":accepted},"loginDisabledAt":date}),
+        &["_id"],
+        &[
+            "/legalAcceptances",
+            "/legalAcceptances/terms",
+            "/legalAcceptances/privacy",
+        ],
+    );
+    for invalid in [
+        json!({"version":"1","at":date}),
+        json!({"version":0,"at":date}),
+        json!({"version":1,"at":"not-a-date"}),
+    ] {
+        assert!(
+            serde_json::from_value::<UserRecord>(
+                json!({"_id":"u","legalAcceptances":{"terms":invalid}})
+            )
+            .is_err()
+        );
+    }
+    for invalid in [json!(false), json!("not-a-date"), Value::Null] {
+        assert!(
+            serde_json::from_value::<UserRecord>(json!({"_id":"u","loginDisabledAt":invalid}))
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn imported_metadata_and_stored_effort_reject_unmapped_or_invalid_values() {
+    use wekan_cli::client::{
+        cards::StoredAssigneeEffort,
+        metadata::{CardSyncLastSource, JiraProjectCategory, OpenProjectJournal},
+    };
+    strict::<JiraProjectCategory>(
+        json!({"name":"Team","description":"Operations","id":"1"}),
+        &["name"],
+        &[],
+    );
+    strict::<OpenProjectJournal>(
+        json!({"id":"1","author":"a","comment":"Done","details":["Closed"]}),
+        &["details"],
+        &[],
+    );
+    strict::<CardSyncLastSource>(json!({"dueDate":"2026-10-01","reminderDate":""}), &[], &[]);
+    strict::<CardSyncLastSource>(json!({"descriptionHash":"a1".repeat(32)}), &[], &[]);
+    for hash in [
+        Value::Null,
+        json!(42),
+        json!("a".repeat(63)),
+        json!("F".repeat(64)),
+        json!("g".repeat(64)),
+    ] {
+        assert!(
+            serde_json::from_value::<CardSyncLastSource>(json!({"descriptionHash":hash})).is_err()
+        );
+    }
+    assert!(serde_json::from_value::<CardSyncLastSource>(json!({"dueDate":1})).is_err());
+    assert!(
+        serde_json::from_value::<OpenProjectJournal>(json!({"details":[{"raw":"Closed"}]}))
+            .is_err()
+    );
+    let row = json!({"userId":"u","estimatedHours":2,"remainingHours":1});
+    strict::<StoredAssigneeEffort>(json!({"75":row}), &[], &["/75"]);
+    serde_json::from_value::<StoredAssigneeEffort>(json!({})).unwrap();
+    assert!(serde_json::from_value::<StoredAssigneeEffort>(json!({"76":row})).is_err());
+    for key in ["userId", "estimatedHours", "remainingHours"] {
+        let mut missing = row.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        assert!(serde_json::from_value::<StoredAssigneeEffort>(json!({"75":missing})).is_err());
+        missing[key] = json!(false);
+        assert!(serde_json::from_value::<StoredAssigneeEffort>(json!({"75":missing})).is_err());
+    }
+}
+
+#[test]
+fn synced_start_dates_and_completion_are_independently_optional_and_typed() {
+    use wekan_cli::client::metadata::CardSyncLastSource;
+    strict::<CardSyncLastSource>(json!({}), &[], &[]);
+    for (field, valid, wrong) in [
+        ("startDate", json!(""), json!(1)),
+        ("startDateMapping", json!("customfield_105"), json!(false)),
+        ("dueComplete", json!(false), json!("false")),
+    ] {
+        strict::<CardSyncLastSource>(json!({field:valid}), &[], &[]);
+        for bad in [wrong, Value::Null] {
+            assert!(
+                serde_json::from_value::<CardSyncLastSource>(json!({field:bad})).is_err(),
+                "{field}"
+            );
+        }
+    }
+}
+
+#[test]
+fn comment_delivery_is_optional_and_rejects_unmapped_or_invalid_metadata() {
+    use wekan_cli::client::CommentDocument;
+    let date = "2028-04-01T09:00:00.000Z";
+    let mut comment = json!({
+        "_id":"comment","cardId":"card","boardId":"board","text":"Saved",
+        "createdAt":date,"modifiedAt":date,"userId":"author"
+    });
+    strict::<CommentDocument>(comment.clone(), &[], &[]);
+    for private in [
+        "jiraCommentSentBaseline",
+        "webhookResponsePending",
+        "webhookResponseRevision",
+    ] {
+        let mut invalid = comment.clone();
+        invalid[private] = json!("private");
+        assert!(serde_json::from_value::<CommentDocument>(invalid).is_err());
+    }
+    for field in [
+        "openProjectCommentSendStartedAt",
+        "jiraCommentSendStartedAt",
+        "plankaCommentSendStartedAt",
+        "todoistSendStartedAt",
+        "openProjectSentCommentId",
+        "jiraCommentDeliveryId",
+        "jiraSentCommentId",
+        "plankaSentCommentId",
+    ] {
+        let mut delivery = comment.clone();
+        delivery[field] = if field.ends_with("At") {
+            json!(date)
+        } else {
+            json!("remote")
+        };
+        strict::<CommentDocument>(delivery.clone(), &[], &[]);
+        for bad in [json!(false), Value::Null] {
+            delivery[field] = bad;
+            assert!(
+                serde_json::from_value::<CommentDocument>(delivery.clone()).is_err(),
+                "{field}"
+            );
+        }
+        if field.ends_with("At") {
+            delivery[field] = json!("invalid date");
+            assert!(
+                serde_json::from_value::<CommentDocument>(delivery).is_err(),
+                "{field}"
+            );
+        }
+    }
+    comment["plankaCommentSentBaseline"] =
+        json!({"sourceKey":"planka","cardId":"42","text":"Saved"});
+    strict::<CommentDocument>(comment.clone(), &[], &["/plankaCommentSentBaseline"]);
+    for field in ["sourceKey", "cardId", "text"] {
+        let mut invalid = comment.clone();
+        invalid["plankaCommentSentBaseline"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(serde_json::from_value::<CommentDocument>(invalid.clone()).is_err());
+        invalid["plankaCommentSentBaseline"][field] = json!(true);
+        assert!(serde_json::from_value::<CommentDocument>(invalid).is_err());
+    }
+    for bad in [Value::Null, json!(["planka", "42", "Saved"])] {
+        comment["plankaCommentSentBaseline"] = bad;
+        assert!(serde_json::from_value::<CommentDocument>(comment.clone()).is_err());
+    }
+}
+
+#[test]
 fn native_user_channels_and_webhook_delivery_reject_unmapped_fields() {
     use wekan_cli::client::{integrations::WebhookNotificationDelivery, users::channels::*};
     strict::<Passkey>(
@@ -110,7 +347,7 @@ fn native_user_channels_and_webhook_delivery_reject_unmapped_fields() {
 #[test]
 fn native_presentation_and_recovery_contracts_are_strict() {
     strict::<BoardViewSettings>(
-        json!({"boardViewSettings":{"board":{"showOnPublic":true,"showOnPrivate":false}},"defaultPublicBoardView":"board","defaultPrivateBoardView":"board","boardViewOrder":["board"],"keys":["board"]}),
+        json!({"revision":"123","autoWidth":false,"defaultListWidth":220,"boardViewSettings":{"board":{"showOnPublic":true,"showOnPrivate":false}},"defaultPublicBoardView":"board","defaultPrivateBoardView":"board","boardViewOrder":["board"],"keys":["board"]}),
         &[
             "boardViewSettings",
             "defaultPublicBoardView",
@@ -191,7 +428,7 @@ fn native_problem_contracts_reject_top_level_and_nested_unknown_fields() {
         json!({
             "anyInProgress":true,"inProgress":[{"kind":"migration","active":true,"message":"Running"}],
             "anyProblems":true,"problems":[{"id":"problem","severity":"high","title":"Problem","detail":"Details","count":2}],
-            "newProblems":[{"stream":"tests","count":2}],"streams":["tests"]
+            "newProblems":[{"stream":"tests","count":2,"top":[{"bleed":"test","source":"test","count":2,"at":"2026-10-01T00:00:00Z","who":"admin"}]}],"streams":["tests"]
         }),
         &[
             "anyInProgress",
@@ -201,7 +438,12 @@ fn native_problem_contracts_reject_top_level_and_nested_unknown_fields() {
             "newProblems",
             "streams",
         ],
-        &["/inProgress/0", "/problems/0", "/newProblems/0"],
+        &[
+            "/inProgress/0",
+            "/problems/0",
+            "/newProblems/0",
+            "/newProblems/0/top/0",
+        ],
     );
     strict::<ProblemPage>(
         json!({
@@ -355,4 +597,110 @@ async fn raw_uploads_preserve_file_bytes_and_transport_specific_mime_defaults() 
             );
         }
     }
+}
+
+#[test]
+fn conditional_reads_and_batch_results_reject_unknown_fields() {
+    use wekan_cli::client::{
+        Revision,
+        boards::{AssigneeEffortSettings, members::DirectoryMember},
+        cards::{
+            BoardCardChanges, EffortReceipt, EntryRequirementsError, HistoryEntry,
+            bulk::BulkUpdateItem,
+        },
+        comments::BoardComment,
+    };
+    for invalid in [
+        "",
+        "0",
+        "01",
+        "-1",
+        "1.0",
+        " 1",
+        "1 ",
+        "1,2",
+        "\"1\"",
+        &"9".repeat(79),
+    ] {
+        assert!(invalid.parse::<Revision>().is_err());
+    }
+    let raw = "9".repeat(78);
+    assert_eq!(
+        serde_json::to_value(raw.parse::<Revision>().unwrap()).unwrap(),
+        raw
+    );
+    assert!(serde_json::from_value::<Revision>(json!(12)).is_err());
+    strict::<AssigneeEffortSettings>(
+        json!({"enabled":true,"unit":"hours","writers":"self"}),
+        &["enabled", "unit", "writers"],
+        &[],
+    );
+    strict::<BoardCardChanges>(
+        json!({"cards":[{
+        "_id":"c","commentsCount":1,"lastCommentAt":null,"attachmentsCount":1,
+        "checklistItemsTotal":2,"checklistItemsFinished":0,
+        "assigneeEffort":{"unit":"hours","assignees":[{"userId":"u","estimated":2,"remaining":1}],
+        "totals":{"estimated":2,"remaining":1}}
+    }],"removedIds":["old"]}),
+        &["cards", "removedIds"],
+        &[
+            "/cards/0",
+            "/cards/0/assigneeEffort",
+            "/cards/0/assigneeEffort/assignees/0",
+            "/cards/0/assigneeEffort/totals",
+        ],
+    );
+    strict::<HistoryEntry>(
+        json!({"date":"2026-12-01T00:00:00Z","userId":"u","oldValue":null,"newValue":"l"}),
+        &["date"],
+        &[],
+    );
+    strict::<EffortReceipt>(json!({"_id":"c","userId":"u"}), &["_id", "userId"], &[]);
+    let requirements = json!({
+        "error":"Required card fields are missing",
+        "code":"list-entry-requirements",
+        "missingFields":[{"id":"dueAt","labelKey":"due-date"},{"id":"custom:f","name":"Text"}]
+    });
+    strict::<EntryRequirementsError>(
+        requirements.clone(),
+        &["error", "code", "missingFields"],
+        &["/missingFields/0", "/missingFields/1"],
+    );
+    for field in ["id", "labelKey", "name"] {
+        let mut invalid = requirements.clone();
+        invalid["missingFields"][0][field] = Value::Null;
+        assert!(serde_json::from_value::<EntryRequirementsError>(invalid).is_err());
+    }
+    strict::<BulkUpdateItem>(
+        json!({"cardId":"c","status":422,"updated":false,"missingFields":requirements["missingFields"]}),
+        &["cardId", "status", "updated"],
+        &["/missingFields/0"],
+    );
+    strict::<DirectoryMember>(
+        json!({"userId":"u","isActive":false,"role":null,"fullname":null,"username":null,"initials":null}),
+        &[
+            "userId", "isActive", "role", "username", "fullname", "initials",
+        ],
+        &[],
+    );
+    strict::<DirectoryMember>(
+        json!({"userId":"u","isActive":true,"role":"board-admin","fullname":null,"username":"admin","initials":null}),
+        &[
+            "userId", "isActive", "role", "username", "fullname", "initials",
+        ],
+        &[],
+    );
+    strict::<BoardComment>(
+        json!({"_id":"reply","createdAt":null,"modifiedAt":null,"comment":"Hello","parentId":"root","cardId":"c","authorId":"u"}),
+        &[
+            "_id",
+            "comment",
+            "parentId",
+            "cardId",
+            "authorId",
+            "createdAt",
+            "modifiedAt",
+        ],
+        &[],
+    );
 }

@@ -1,0 +1,13 @@
+{
+  "project": {
+    "id": "1",
+    "name": "Catalog board"
+  },
+  "tasks": [
+    {
+      "id": "101",
+      "content": "Catalog card"
+    }
+  ],
+  "sections": []
+}

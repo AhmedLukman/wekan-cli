@@ -231,7 +231,7 @@ mod tests {
         };
         std::fs::read(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-                "tests/fixtures/responses/exports/v13.28/{format}-{mode}.{extension}"
+                "tests/fixtures/responses/exports/v13.65/{format}-{mode}.{extension}"
             )),
         )
         .unwrap()
@@ -244,7 +244,7 @@ mod tests {
         file
     }
     #[test]
-    fn v13_28_external_exports_accept_native_rich_and_selected_shapes() {
+    fn v13_65_external_exports_accept_native_rich_and_selected_shapes() {
         for format in [
             "wordpressjson",
             "ghost",
@@ -297,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn v13_28_external_exports_reject_unknown_and_malformed_fields() {
+    fn v13_65_external_exports_reject_unknown_and_malformed_fields() {
         let locations = [
             ("wordpressjson", "/0/content"),
             ("teams", "/chats/0/messages/0/body"),

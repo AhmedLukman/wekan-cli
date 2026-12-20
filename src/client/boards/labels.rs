@@ -68,3 +68,41 @@ impl WekanClient {
         Ok(id)
     }
 }
+
+impl WekanClient {
+    pub async fn delete_board_label(
+        &self,
+        board: &str,
+        label: &str,
+        revision: &crate::client::Revision,
+        token: &SecretString,
+    ) -> Result<(), ClientError> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Receipt {
+            _id: String,
+        }
+        super::members::validate_id(board)?;
+        super::members::validate_id(label)?;
+        let mut url = self.board_endpoint(board, Some("labels"))?;
+        url.path_segments_mut().expect("HTTP endpoint").push(label);
+        let bytes = self
+            .execute_success_request(
+                self.http
+                    .delete(url)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
+                    .header(ACCEPT, "application/json")
+                    .bearer_auth(token.expose_secret()),
+            )
+            .await?;
+        let receipt: Receipt = decode_success(&bytes, "board label deletion", true)?;
+        if receipt._id != label {
+            return Err(ClientError::Protocol {
+                diagnostic: None,
+                message: "Wekan returned a different label ID".into(),
+                success_status_received: true,
+            });
+        }
+        Ok(())
+    }
+}

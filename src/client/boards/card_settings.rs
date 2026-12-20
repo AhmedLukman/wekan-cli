@@ -6,7 +6,7 @@ use serde_json::Number;
 use super::{ClientError, WekanClient};
 use crate::client::transport::decode_success;
 
-/// The complete v13.28 card-settings projection. Omission is distinct from null.
+/// The complete v13.65 card-settings projection. Omission is distinct from null.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -111,6 +111,12 @@ pub struct BoardCardSettings {
     pub allows_checklists: Option<bool>,
     #[serde(default, deserialize_with = "optional")]
     pub allows_comments: Option<bool>,
+    #[serde(default, deserialize_with = "optional")]
+    pub allows_minicard_menu: Option<bool>,
+    #[serde(default, deserialize_with = "optional")]
+    pub show_card_avatar_full_names: Option<bool>,
+    #[serde(default, deserialize_with = "optional")]
+    pub show_minicard_avatar_full_names: Option<bool>,
     #[serde(default, deserialize_with = "optional")]
     pub allows_description_title: Option<bool>,
     #[serde(default, deserialize_with = "optional")]
@@ -371,6 +377,12 @@ pub struct UpdateBoardCardSettingsRequest {
     pub allows_checklists: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allows_comments: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allows_minicard_menu: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_card_avatar_full_names: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_minicard_avatar_full_names: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allows_description_title: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

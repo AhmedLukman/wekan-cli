@@ -49,7 +49,8 @@ Trello exports preserve null entries in card label ID arrays, including those
 stored by `card update --labels '[null]'`.
 GitLab exports preserve release milestones and sprint iterations, with planned
 dates omitted when unset. Retained comments whose authors were deleted preserve
-the native empty `author` object. Kanboard, Deck, OpenProject, Jira, Asana, and
+the native empty `author` object. Jira omits the entire `author` object for a deleted author.
+Kanboard, Deck, OpenProject, Asana, and
 Zenkit also retain comments whose authors were deleted, preserving omitted
 identity properties and any remaining empty author objects.
 
@@ -57,10 +58,19 @@ When two exported cards have a blocking dependency, Taskwarrior lists blocker
 UUIDs in `depends`, and Asana lists blocker IDs in `dependencies`. OpenProject
 links the waiting work package to its blocker in `_embedded.relations`, even
 when the card has no comments. Jira records the link direction in
-`fields.issuelinks`.
+`fields.issuelinks`, including both directions of `Fixes`.
 
-OpenProject exports preserve release version links and sprint goals as
-descriptions. Release descriptions and release/sprint planned dates may be
+Jira and OpenProject exports preserve board descriptions, announcements and
+comment reactions when Wekan includes them. Selecting `--field comments`
+alone omits timestamps. Jira exports can also include watchers, cascading
+dropdown selections, release and sprint catalogs, and sprint snapshots.
+OpenProject exports can include activity details and reactions, linked choices,
+story points, schedule and workload fields, version links from labels, file
+links, revisions, custom actions and repository records.
+
+OpenProject exports preserve cleared backlog positions, version sharing
+settings, release version links and sprint goals as descriptions. Release
+descriptions and release/sprint planned dates may be
 omitted when unset. Present properties remain typed, and unknown properties
 still fail validation.
 
@@ -72,12 +82,18 @@ parameter. `--no-auth` skips credential access and sends no token, for public
 exports. These two flags conflict. All existing profile, server, output, and
 insecure-HTTP global options remain available.
 
-For a private board, Wekan v13.28 returns HTTP 403 to an ordinary member
+For a private board, Wekan v13.65 returns HTTP 403 to an ordinary member
 exporting board CSV, TSV or Excel, or card Excel, with default Bearer
 authentication (W11-057). The same member can export those files using
-`--auth-token-query`. The private attachment JSON route also restricts its
-Bearer lookup to site administrators and accepts the member's explicit query
-token. The CLI preserves the selected authentication mode on each request.
+`--auth-token-query`.
+
+**Private attachment exports can disable an ordinary member's account (W12-002).**
+On Wekan v13.65, `attachment export` with default Bearer authentication
+returned HTTP 403 and disabled the member's login. The same member could export
+the attachment with `--auth-token-query` before the denial. After the denial,
+the same request returned HTTP 401. A site administrator could use Bearer.
+The CLI sends one request using the selected authentication mode. Query tokens
+can appear in URL logs.
 
 `--timeout SECONDS` overrides the 30-second total HTTP request timeout with a
 positive integer. Validation and file delivery happen after the network response
@@ -102,9 +118,33 @@ exist. CSV applies the column selection to public and private boards.
 
 Board JSON/XLSX/PDF/ZIP/ICS support `--swimlane ID`, `--list ID`, `--card ID`, and
 `--checklist ID`. Scope IDs must contain 1–64 ASCII letters, digits, underscores,
-or hyphens. Supplied selectors are forwarded together: card wins over checklist;
-otherwise list and swimlane constrain the cards together. A checklist scope
-selects its parent card. Scope flags are unavailable for the other formats.
+or hyphens. The card selector takes precedence over the checklist selector.
+List and swimlane selectors always narrow the result, even for a single card. A checklist scope
+selects its parent card. The card selector also accepts `sync-` or `sync-replacement-`
+followed by 64 lowercase hexadecimal digits.
+
+Card, list and swimlane scope also work for `github`, `gitlab`, `gitea`, `forgejo`, `jira`, `openproject`, `deck`, `kanboard`, `taiga`, `asana`, `zenkit`, `taskwarrior`, `markdown`, `obsidian`, `orgmode`, `todotxt`, `opml`, `leo`, `csv`, `scsv`, `todoist`, `meistertask`, `linear`, `ticktick`, `clickup`, `pivotal`, `redmine`, `quire`, `notion`, `mslists`, `azuredevops`, `tsv`, `planner`, `monday`, `businessmap`, `teamwork`, `wrike`, `mbox`, `enex`.
+These formats reject checklist scope. Jira and OpenProject exports preserve
+list policies, split flags, WIP limits, dropdown choices and custom field
+display settings on full boards. List exports preserve the selected list's
+policy and split flag. With dates included, recurring cards retain their
+daily, weekly or monthly interval. Jira exports preserve named labels,
+project categories and components, issue changelogs, priorities, resolution,
+creator, votes, watch counts and progress when available. With dates
+included, eligible time entries appear
+as Jira worklogs or OpenProject time entries. A single priority label can
+also appear in OpenProject's `_links.priority`.
+
+In Jira exports, `--field custom-fields` includes original and remaining
+estimates when mapped. `--field dates` includes time spent. Kanboard columns
+include `task_limit` for enabled, positive hard WIP limits. Taiga includes
+both soft and hard limits on statuses. Cards in swimlanes named `Epics` and
+`Issues` export as those Taiga types, including links to selected stories.
+
+Native JSON includes imported OpenProject journal metadata, Jira component
+labels and issue history, Planner checklist baselines and Notion description
+hashes when Wekan retains them. Native Scrum transfers include provider
+version settings and sync catalog hashes. Wekan omits pending provider edits.
 
 Board JSON also accepts `--attachments true|false`; false omits base64 file data,
 without dropping attachment metadata when the attachments section is selected.
@@ -159,7 +199,7 @@ the artifact contents and staging path are excluded. Human output escapes termin
 control characters. If completion output fails after saving, error details retain
 `file_saved: true` and `destination`.
 
-## Pinned Wekan v13.28 behavior
+## Pinned Wekan v13.65 behavior
 
 - Native ZIP export now produces an archive; the old CommonJS interop failure is fixed.
 - A missing board XLSX export returns HTTP 404.
@@ -169,9 +209,7 @@ control characters. If completion output fails after saving, error details retai
   the route's native failure behavior.
 
 Other invalid response shapes/media/signatures use `protocol_error`, exit 4.
-GridFS-only attachment JSON contains `file: null`, and board JSON contains an
-empty `file` string despite successful binary downloads (W11-063);
-successful file delivery does not establish that attachment bytes were included.
+Board and attachment JSON exports include base64 data for readable GridFS files.
 File staging/read/save failures use `file_io_error`, exit 4. Native non-200
 responses use the existing server, permission, authentication, and not-found
 classifications and retain their actual HTTP status.
@@ -210,14 +248,28 @@ workbook with a sheet per board; other formats produce ZIPs. Wekan records
 skipped boards and errors in `skipped.txt`, which must be inspected for partial
 outcomes. `--no-auth` is unavailable for mass export.
 
-Mass CSV, SCSV and TSV can return an archive containing only `skipped.txt`
-for an ordinary populated board (W12-003). Wekan v12.57 also disabled the
-exporting account in this case. The v13.28 verification checked the archive.
-The earlier attachment Bearer-export case and the release-specific evidence
-are recorded in the [compatibility ledger](https://github.com/AhmedLukman/wekan-cli/blob/main/docs/compatibility.md).
+Mass CSV, SCSV and TSV exports contain the requested board's rows in a ZIP
+archive. Inspect the archive for `skipped.txt` if any boards are missing.
 
 Native ZIP exports contain independently readable file bytes, including GridFS
-files and distinct entries for duplicate filenames. Their filenames omit the
-attachment IDs the raw ZIP importer uses, so a direct scoped ZIP round trip can
-import the cards while reporting zero attachments (W12-004). New-board ZIP
+files and distinct entries for duplicate filenames. The exporter prefixes each filename with the attachment ID, so scoped imports
+can associate each file with the correct attachment. New-board ZIP
 imports return the created board's ID, including with `--members-mode me`.
+
+## Personal data and site reports
+
+```console
+wekan user export --auth-token-query --destination personal.zip
+wekan admin export boards --auth-token-query --destination boards.csv
+```
+
+A personal export contains a ZIP of JSON documents. Site administrators can
+supply `--user-id USER_ID` for another account. Site reports require a site
+administrator and one of the 62 dataset names without the `.csv` suffix. Run
+`wekan admin export --help` for the complete list.
+
+These routes require `--auth-token-query`. Wekan receives the stored credential
+in the URL, which can appear in proxy or server logs. Protect both logs and
+downloaded files. Use `--overwrite` to replace a file, `--timeout SECONDS` to
+change the deadline, or `--destination - --output raw` to write validated bytes
+to stdout.

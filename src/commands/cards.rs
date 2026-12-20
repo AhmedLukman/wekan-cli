@@ -5,9 +5,11 @@ mod copy;
 mod count;
 mod create;
 mod delete;
+mod effort;
 mod export;
 mod find_by_custom_field;
 mod get;
+mod history;
 mod import_ics;
 mod labels;
 mod list;
@@ -23,11 +25,26 @@ use clap::{Args, Subcommand};
 
 use crate::{
     client::WekanClientFactory,
-    command_result::{CardMembershipKind, CommandSuccess},
+    command_result::{CardMembershipKind, CommandSuccess, MissingCardField},
     credentials::CredentialStore,
     error::AppError,
     input::ConfirmationProvider,
+    redaction::Redactor,
 };
+
+fn redact_missing_fields(
+    fields: Vec<crate::client::cards::MissingCardField>,
+    redactor: &Redactor<'_>,
+) -> Vec<MissingCardField> {
+    fields
+        .into_iter()
+        .map(|field| MissingCardField {
+            id: redactor.redact(&field.id),
+            label_key: field.label_key.map(|key| redactor.redact(&key)),
+            name: field.name.map(|name| redactor.redact(&name)),
+        })
+        .collect()
+}
 
 #[derive(Debug, Args)]
 pub struct CardArgs {
@@ -37,6 +54,10 @@ pub struct CardArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum CardCommand {
+    /// Read changes to a card date or list, newest first.
+    History(history::HistoryArgs),
+    /// Set or clear one assignee's effort, in the board's configured units.
+    Effort(effort::EffortArgs),
     BotRun(bot_runs::BotRunArgs),
     /// Import iCalendar events as cards into a board list and swimlane.
     ImportIcs(import_ics::ImportIcsArgs),
@@ -46,7 +67,7 @@ pub enum CardCommand {
     Count(count::CountArgs),
     /// Copy a card using Wekan's native copy operation.
     Copy(copy::CopyArgs),
-    /// Create, delete, or merge labels on up to 500 cards per request.
+    /// Create, update, delete, or merge labels on up to 500 cards per request.
     Bulk(bulk::BulkArgs),
     /// List the label IDs stored on a card.
     Label(labels::LabelArgs),
@@ -54,7 +75,7 @@ pub enum CardCommand {
     Member(membership::MembershipArgs),
     /// List or merge individual card assignees.
     Assignee(membership::MembershipArgs),
-    /// List active cards in a board list or swimlane.
+    /// List active cards across a board or within one list or swimlane.
     List(list::ListArgs),
 
     /// Show a card by ID, optionally restricted to a board and list.
@@ -87,6 +108,10 @@ pub(crate) async fn dispatch(
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     match command {
+        CardCommand::History(args) => {
+            history::execute(args, client_factory, credential_store).await
+        }
+        CardCommand::Effort(args) => effort::execute(args, client_factory, credential_store).await,
         CardCommand::BotRun(args) => {
             bot_runs::dispatch(args.command, client_factory, credential_store).await
         }

@@ -167,10 +167,10 @@ const FLAGS: [(&str, &str); 8] = [
 ];
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_MEMBERSHIP_E2E_URL"]
-async fn complete_membership_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_MEMBERSHIP_E2E_URL"]
+async fn complete_membership_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_MEMBERSHIP_E2E_URL")
-        .expect("set WEKAN_MEMBERSHIP_E2E_URL to a fresh isolated Wekan v13.28 stack");
+        .expect("set WEKAN_MEMBERSHIP_E2E_URL to a fresh isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -229,6 +229,17 @@ async fn complete_membership_lifecycle_matches_wekan_v13_28() {
         .await
         .unwrap();
 
+    let directory = board_member(&app, &server, &board, &["list", "--directory"])
+        .await
+        .unwrap();
+    let rows = directory["members"].as_array().unwrap();
+    let removed = rows.iter().find(|row| row["user_id"] == outsider).unwrap();
+    assert_eq!(removed["is_active"], false);
+    assert_eq!(removed.get("role"), Some(&Value::Null));
+    assert!(
+        rows.iter()
+            .any(|row| row["user_id"] == user && row["role"].is_string())
+    );
     let inactive = board_member(&app, &server, &board, &["remove", &outsider])
         .await
         .expect_err("a removed member is no longer active on this board");

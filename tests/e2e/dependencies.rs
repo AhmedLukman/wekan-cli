@@ -129,13 +129,17 @@ async fn new_card(
         .unwrap()
         .to_owned()
 }
-async fn assert_exported_blockers(scope: &Target<'_>, relation: &str) {
+async fn assert_exported_dependency(scope: &Target<'_>, relation: &str) {
     for (format, collection, title) in [
         ("taskwarrior", "", "/description"),
         ("asana", "/data", "/name"),
         ("openproject", "/_embedded/elements", "/subject"),
         ("jira", "/issues", "/fields/summary"),
     ] {
+        let fixes = matches!(relation, "fixes" | "is-fixed-by");
+        if fixes && format != "jira" {
+            continue;
+        }
         let document =
             super::exports::external_export(scope.app, scope.server, scope.board, format).await;
         let cards = document.pointer(collection).unwrap().as_array().unwrap();
@@ -171,16 +175,16 @@ async fn assert_exported_blockers(scope: &Target<'_>, relation: &str) {
                     format!("/api/v3/work_packages/{}", card["id"].as_u64().unwrap())
                 };
                 assert_eq!(
-                    waiting["_embedded"],
+                    source["_embedded"],
                     json!({"relations":[{
-                        "_type":"Relation", "type":"blocked",
-                        "_links":{"from":{"href":href(waiting)}, "to":{"href":href(blocker)}}
+                        "_type":"Relation", "type":(if relation=="blocks" {"blocks"} else {"blocked"}),
+                        "_links":{"from":{"href":href(source)}, "to":{"href":href(target)}}
                     }]})
                 );
-                assert!(blocker.get("_embedded").is_none());
+                assert!(target.get("_embedded").is_none());
             }
             "jira" => {
-                let direction = if relation == "blocks" {
+                let direction = if matches!(relation, "blocks" | "fixes") {
                     "outwardIssue"
                 } else {
                     "inwardIssue"
@@ -188,7 +192,7 @@ async fn assert_exported_blockers(scope: &Target<'_>, relation: &str) {
                 assert_eq!(
                     source["fields"]["issuelinks"],
                     json!([{
-                        "type":{"name":"Blocks"}, (direction):{"key":target["key"].as_str().unwrap()}
+                        "type":{"name":(if fixes {"Fixes"} else {"Blocks"})}, (direction):{"key":target["key"].as_str().unwrap()}
                     }])
                 );
                 assert!(target["fields"].get("issuelinks").is_none());
@@ -198,18 +202,19 @@ async fn assert_exported_blockers(scope: &Target<'_>, relation: &str) {
     }
 }
 
-fn assert_server_failure(error: &AppError, symbol: &str) {
-    assert_eq!(error.code(), ErrorCode::ServerError);
-    assert_eq!(error.details().http_status, Some(500));
-    assert_eq!(
-        error.details().server_error.as_deref(),
-        Some("Internal server error"),
-        "native {symbol} failure must be sanitized"
+fn assert_bad_request(error: &AppError) {
+    assert_eq!(error.details().http_status, Some(400));
+    assert!(
+        error
+            .details()
+            .server_error
+            .as_ref()
+            .is_some_and(|s| !s.is_empty())
     );
 }
 
 fn seed_raw_dependency_type(card: &str, dependency_type: &str) {
-    // v13.28 models/cards.js:841-879 defines an optional plain string, without
+    // v13.65 models/cards.js:841-879 defines an optional plain string, without
     // an enum constraint. Seed retained/imported data on this test's card only.
     let script = format!(
         "const r=db.getSiblingDB('wekan').cards.updateOne({{_id:{}}},{{$set:{{'cardDependencies.0.type':{}}}}});if(r.matchedCount!==1)throw new Error('fixture card not found');",
@@ -230,10 +235,10 @@ fn seed_raw_dependency_type(card: &str, dependency_type: &str) {
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_DEPENDENCY_E2E_URL"]
-async fn complete_dependency_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_DEPENDENCY_E2E_URL"]
+async fn complete_dependency_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_DEPENDENCY_E2E_URL")
-        .expect("set WEKAN_DEPENDENCY_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_DEPENDENCY_E2E_URL to an isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -331,8 +336,8 @@ async fn complete_dependency_lifecycle_matches_wekan_v13_28() {
         scope
             .assert_single_dependency(&target, relation, "#2196f3", "lock")
             .await;
-        if matches!(relation, "blocks" | "is-blocked-by") {
-            assert_exported_blockers(&scope, relation).await;
+        if relation != "related-to" {
+            assert_exported_dependency(&scope, relation).await;
         }
         let updated = scope
             .dependency(&["update", &target, "--type", relation])
@@ -433,17 +438,13 @@ async fn complete_dependency_lifecycle_matches_wekan_v13_28() {
         );
         assert_eq!(scope.edges().await[0]["dependency_type"], "related-to");
     }
-    assert_server_failure(
-        &scope.dependency(&["update", &target]).await.unwrap_err(),
-        "bad-request",
-    );
+    assert_bad_request(&scope.dependency(&["update", &target]).await.unwrap_err());
     for invalid_target in [&source, "missing-target"] {
-        assert_server_failure(
+        assert_bad_request(
             &scope
                 .dependency(&["create", invalid_target])
                 .await
                 .unwrap_err(),
-            "bad-request",
         );
     }
     let (foreign_board, foreign_list, foreign_swimlane) =
@@ -457,12 +458,11 @@ async fn complete_dependency_lifecycle_matches_wekan_v13_28() {
         "Foreign",
     )
     .await;
-    assert_server_failure(
+    assert_bad_request(
         &scope
             .dependency(&["create", &foreign_card])
             .await
             .unwrap_err(),
-        "bad-request",
     );
     let missing = Target {
         card: "missing-source",
@@ -516,10 +516,12 @@ async fn complete_dependency_lifecycle_matches_wekan_v13_28() {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), 500);
-        assert_eq!(
-            response.json::<Value>().await.unwrap()["error"],
-            "Internal server error"
+        assert_eq!(response.status(), 400);
+        assert!(
+            response.json::<Value>().await.unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .starts_with("type must be one of")
         );
     }
     let response = http

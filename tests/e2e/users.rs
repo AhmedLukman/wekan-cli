@@ -60,10 +60,10 @@ async fn verify_repeated_ownership(
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_USER_E2E_URL"]
-async fn complete_user_flow_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_USER_E2E_URL"]
+async fn complete_user_flow_matches_wekan_v13_65() {
     let server = env::var("WEKAN_USER_E2E_URL")
-        .expect("set WEKAN_USER_E2E_URL to a fresh isolated Wekan v13.28 server URL");
+        .expect("set WEKAN_USER_E2E_URL to a fresh isolated Wekan v13.65 server URL");
     let canonical_server = ServerUrl::parse(&server)
         .expect("the live-test Wekan URL must be valid")
         .as_str()
@@ -345,7 +345,7 @@ async fn complete_user_flow_matches_wekan_v13_28() {
         ],
     )
     .await
-    .expect("the verified card filters must work against v13.28") else {
+    .expect("the verified card filters must work against v13.65") else {
         panic!("expected user-card output")
     };
     assert!(cards.cards.iter().any(|card| card.card_id == card_id));
@@ -371,6 +371,32 @@ async fn complete_user_flow_matches_wekan_v13_28() {
             .any(|card| card.card_id == card_id)
     );
 
+    // The legal page writer uses a versioned entry with a BSON date.
+    let initial = live::run(&admin_app, &server, &["user", "get", &member_id])
+        .await
+        .unwrap();
+    assert!(initial["legal_acceptances"].is_null());
+    assert!(initial["login_disabled_at"].is_null());
+    attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const users = db.getSiblingDB('wekan').users;
+        users.updateOne({_id:p.id},{$set:{legalAcceptances:{terms:{version:1,at:new Date('2026-01-02T00:00:00Z')}}}});
+        print('{}');
+    "#,
+        &serde_json::json!({"id":member_id}),
+    );
+    let current = live::run(&member_app, &server, &["user", "current"])
+        .await
+        .unwrap();
+    assert_eq!(current["legal_acceptances"]["terms"]["version"], 1);
+    assert!(current["legal_acceptances"]["privacy"].is_null());
+    let status = live::run(&member_app, &server, &["auth", "status"])
+        .await
+        .unwrap();
+    assert!(status["user"].get("legal_acceptances").is_none());
+
     let CommandSuccess::UserLoginChanged(disabled) =
         execute_live_user(&admin_app, &server, &["disable-login", &member_id, "--yes"])
             .await
@@ -379,6 +405,33 @@ async fn complete_user_flow_matches_wekan_v13_28() {
         panic!("expected disable-login output")
     };
     assert_eq!(disabled.user.login_disabled, Some(true));
+    assert_eq!(
+        disabled
+            .user
+            .legal_acceptances
+            .unwrap()
+            .terms
+            .unwrap()
+            .version
+            .get(),
+        1
+    );
+    let stored = attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const users=db.getSiblingDB('wekan').users;
+        const disabled=users.findOne({_id:p.id}).loginDisabled;
+        users.updateOne({_id:p.id},{$set:{loginDisabledAt:new Date('2026-01-03T00:00:00Z')}});
+        print(JSON.stringify({disabled}));
+    "#,
+        &serde_json::json!({"id":member_id}),
+    );
+    assert_eq!(stored["disabled"], true);
+    let read = live::run(&admin_app, &server, &["user", "get", &member_id])
+        .await
+        .unwrap();
+    assert_eq!(read["login_disabled_at"], "2026-01-03T00:00:00.000Z");
 
     let disabled_session = execute_live_user(&member_app, &server, &["current"])
         .await

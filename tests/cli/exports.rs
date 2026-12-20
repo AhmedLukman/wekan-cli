@@ -47,11 +47,99 @@ fn export_help_and_required_arguments_match_resource_commands() {
 }
 
 #[test]
+fn personal_and_admin_downloads_require_explicit_query_token_consent() {
+    for command in [
+        vec!["wekan", "user", "export"],
+        vec!["wekan", "admin", "export", "boards"],
+    ] {
+        let mut args = command;
+        args.extend(["--destination", "report"]);
+        assert!(Cli::try_parse_from(&args).is_err());
+        args.push("--auth-token-query");
+        assert!(Cli::try_parse_from(&args).is_ok());
+    }
+}
+
+#[test]
+fn scoped_external_exports_accept_only_supported_selectors_and_ids() {
+    let accepted = |format: &str, flag: &str, id: &str| {
+        Cli::try_parse_from([
+            "wekan",
+            "board",
+            "export",
+            "b",
+            "--destination",
+            "out",
+            "--format",
+            format,
+            flag,
+            id,
+        ])
+        .is_ok_and(|cli| cli.command.validate_output(OutputFormat::Json).is_ok())
+    };
+    for format in [
+        "github",
+        "gitlab",
+        "gitea",
+        "forgejo",
+        "jira",
+        "openproject",
+        "deck",
+        "kanboard",
+        "taiga",
+        "asana",
+        "zenkit",
+        "taskwarrior",
+        "markdown",
+        "obsidian",
+        "orgmode",
+        "todotxt",
+        "opml",
+        "leo",
+        "csv",
+        "scsv",
+        "todoist",
+        "meistertask",
+        "linear",
+        "ticktick",
+        "clickup",
+        "pivotal",
+        "redmine",
+        "quire",
+        "notion",
+        "mslists",
+        "azuredevops",
+        "tsv",
+        "planner",
+        "monday",
+        "businessmap",
+        "teamwork",
+        "wrike",
+        "mbox",
+        "enex",
+    ] {
+        for flag in ["--card", "--list", "--swimlane"] {
+            assert!(accepted(format, flag, "id"), "{format} {flag}");
+        }
+        assert!(!accepted(format, "--checklist", "id"), "{format}");
+    }
+    for prefix in ["sync-", "sync-replacement-"] {
+        let id = format!("{prefix}{}", "ab09".repeat(16));
+        assert!(accepted("jira", "--card", &id));
+        assert!(!accepted("jira", "--list", &id));
+        assert!(!accepted("json", "--card", &id.to_uppercase()));
+        assert!(!accepted("csv", "--card", &id[0..id.len() - 1]));
+        assert!(!accepted("json", "--card", &format!("{id}0")));
+    }
+}
+
+#[test]
 fn invalid_options_are_rejected_before_target_or_credentials() {
     let directory = TestDirectory::new("invalid-export");
     for extra in [
         vec!["--format", "ics", "--field", "people"],
-        vec!["--format", "csv", "--card", "c"],
+        vec!["--format", "csv", "--checklist", "c"],
+        vec!["--format", "trello", "--card", "c"],
         vec!["--format", "csv", "--attachments", "false"],
         vec!["--format", "tsv", "--delimiter", ";"],
         vec!["--format", "json", "--language", "fi"],

@@ -10,14 +10,21 @@ transfer syntax, returned IDs, and native transfer behavior.
 wekan list list --board <BOARD_ID>
 wekan list get <LIST_ID> --board <BOARD_ID>
 wekan list create --board <BOARD_ID> --title <TITLE> [--swimlane-id <ID>]
-wekan list update <LIST_ID> --board <BOARD_ID> [--title <TITLE>] [--color <COLOR>] [--starred <true|false> | --clear-starred] [--wip-limit <NUMBER>] [--wip-enabled <true|false>] [--wip-soft <true|false>]
+wekan list update <LIST_ID> --board <BOARD_ID> [--swimlane-id <ID> | --clear-swimlane] [--title <TITLE>] [--color <COLOR>] [--starred <true|false> | --clear-starred] [--wip-limit <NUMBER>] [--wip-enabled <true|false>] [--wip-soft <true|false>] --revision <REVISION>
 wekan list delete <LIST_ID> --board <BOARD_ID> [--yes]
 ```
 
+On update, `--swimlane-id` binds the list to an active swimlane on this board.
+Wekan moves the list's cards there only when the binding changes. Repeating
+the current swimlane ID leaves cards in other lanes where they are.
+`--clear-swimlane` sends null and clears
+the binding. Cards stay in their current lanes. Omit both flags to leave
+the binding unchanged. The two flags conflict.
+
 Titles and identifiers must remain non-empty after trimming where applicable.
-Wekan v13.28 truncates update titles after the first 1000 JavaScript UTF-16 code
+Wekan v13.65 truncates update titles after the first 1000 JavaScript UTF-16 code
 units; the CLI submits longer titles unchanged so that pinned behavior remains
-visible. Update colors use Wekan v13.28's list palette; custom colors have
+visible. Update colors use Wekan v13.65's list palette; custom colors have
 exactly six hexadecimal digits after `#`. Wekan can return `color: ""` for a
 persisted unset color; `list get` preserves that response form, while the
 update flag accepts only named palette colors or `#rrggbb`. Any combination of WIP options is accepted. Wekan replaces the whole
@@ -55,7 +62,7 @@ including `[]` after the last watcher is removed.
 
 Creation returns `{"board_id":"...","list_id":"..."}`.
 
-An update reports its accepted fields in the fixed order `title`, `color`,
+An update reports its accepted fields in the fixed order `swimlane_id`, `title`, `color`,
 `starred`, `wip_limit`, regardless of option order. For example:
 
 ```json
@@ -77,9 +84,9 @@ requires interactive confirmation or `--yes`. Success includes `board_id`, `list
 deletion or a list ID absent from the selected board returns HTTP 404 and
 `not_found`. Declining the confirmation returns the `list_delete` cancellation.
 
-A soft-deleted list remains readable through `list get`, including its deletion
-metadata. The active collection filters archived lists and can include
-soft-deleted lists. A lookup for a nonexistent list returns HTTP 404.
+A deleted list returns HTTP 404 from `list get`. List details expose the
+`revision` used by `list update`, plus `entry_requirements` and
+`import_sync_status` when configured.
 
 Copy/move command syntax, position inputs, typed acknowledgments, and pinned
 server behavior are documented in [copy and move](copy-and-move.md).

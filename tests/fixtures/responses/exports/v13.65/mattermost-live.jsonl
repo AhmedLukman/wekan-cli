@@ -1,0 +1,5 @@
+{"type":"version","version":1}
+{"type":"team","team":{"name":"inspect","display_name":"Inspect","type":"I"}}
+{"type":"channel","channel":{"team":"inspect","name":"alpha","display_name":"Alpha","type":"O","purpose":"Todo"}}
+{"type":"user","user":{"username":"cliinspectd1338baccf","email":"cliinspectd1338baccf@wekan.invalid","teams":[{"name":"inspect","channels":[{"name":"alpha"}]}]}}
+{"type":"post","post":{"team":"inspect","channel":"alpha","user":"cliinspectd1338baccf","message":"Sample note","create_at":1797490929198}}

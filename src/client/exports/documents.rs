@@ -1,9 +1,14 @@
-//! Explicit projected response objects for Wekan v13.28 exports.
+//! Explicit projected response objects for Wekan v13.65 exports.
 //! Derived from the corrected contract; schemaless built-in rule/activity fields
 //! are verified against the pinned producers, not captured in a flattened map.
 #![allow(dead_code)] // Validation-only DTO values are dropped after each record.
 use super::validation::{Base64, Date, DiscardVec, optional, required_nullable};
+use crate::client::boards::source::{
+    ImportSyncSource, JiraComponent, JiraProjectIdentity, JiraProjectStatus,
+};
+use crate::client::checklist_items::{DatedSyncBaseline, PlannerSyncBaseline};
 use crate::client::checklists::ChecklistItemSummary;
+use crate::client::decoding::{Object, present_object};
 use crate::client::metadata::*;
 use serde::Deserialize;
 use serde_json::Number;
@@ -11,6 +16,22 @@ use serde_json::Number;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct BoardExportDocument {
+    #[serde(rename = "jiraProjectCategory")]
+    _jira_project_category: Option<JiraProjectCategory>,
+    #[serde(
+        rename = "jiraProjectIdentity",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _jira_project_identity: Option<Box<JiraProjectIdentity>>,
+    #[serde(rename = "jiraProjectStatuses", default, deserialize_with = "optional")]
+    _jira_project_statuses: Option<DiscardVec<Object<JiraProjectStatus>>>,
+    #[serde(
+        rename = "importSyncSource",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _import_sync_source: Option<ImportSyncSource>,
     #[serde(rename = "showEmptyCardFields", default)]
     _show_empty_card_fields: Option<bool>,
     #[serde(rename = "cardSettingsSectionOrder", default)]
@@ -394,6 +415,20 @@ pub(super) struct BoardExportDocument {
     _allows_checklist_count_badge_on_minicard: Option<bool>,
     #[serde(rename = "allowsComments", default, deserialize_with = "optional")]
     _allows_comments: Option<bool>,
+    #[serde(rename = "allowsMinicardMenu", default, deserialize_with = "optional")]
+    _allows_minicard_menu: Option<bool>,
+    #[serde(
+        rename = "showCardAvatarFullNames",
+        default,
+        deserialize_with = "optional"
+    )]
+    _show_card_avatar_full_names: Option<bool>,
+    #[serde(
+        rename = "showMinicardAvatarFullNames",
+        default,
+        deserialize_with = "optional"
+    )]
+    _show_minicard_avatar_full_names: Option<bool>,
     #[serde(
         rename = "allowsDescriptionTitle",
         default,
@@ -548,6 +583,30 @@ pub(super) struct BoardExportDocument {
     _allows_personal_list_width: Option<bool>,
     #[serde(rename = "autoWidth", default, deserialize_with = "optional")]
     _auto_width: Option<bool>,
+    #[serde(rename = "defaultListWidth", default, deserialize_with = "optional")]
+    _default_list_width: Option<Number>,
+    #[serde(rename = "dueSoonHours", default, deserialize_with = "optional")]
+    _due_soon_hours: Option<Number>,
+    #[serde(rename = "overdueAfterHours", default, deserialize_with = "optional")]
+    _overdue_after_hours: Option<Number>,
+    #[serde(
+        rename = "showMinicardDateTime",
+        default,
+        deserialize_with = "optional"
+    )]
+    _show_minicard_date_time: Option<bool>,
+    #[serde(
+        rename = "showMinicardDateRelative",
+        default,
+        deserialize_with = "optional"
+    )]
+    _show_minicard_date_relative: Option<bool>,
+    #[serde(
+        rename = "assigneeEffortSettings",
+        default,
+        deserialize_with = "optional"
+    )]
+    _assignee_effort_settings: Option<crate::client::boards::AssigneeEffortSettings>,
     #[serde(
         rename = "allowsReceivedDateOnMinicard",
         default,
@@ -648,6 +707,8 @@ pub(super) enum SingleAttachmentExport {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct BoardLabel {
+    #[serde(rename = "jiraComponent", default, deserialize_with = "present_object")]
+    _jira_component: Option<Box<JiraComponent>>,
     #[serde(rename = "dueAt", default, deserialize_with = "optional")]
     _due_at: Option<Date>,
     #[serde(rename = "sharedLabelId", default, deserialize_with = "optional")]
@@ -851,6 +912,10 @@ pub(super) struct ExportAttachment {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportList {
+    #[serde(rename = "entryRequirements", default)]
+    _entry_requirements: Option<Vec<String>>,
+    #[serde(rename = "importSyncStatus", default)]
+    _import_sync_status: Option<crate::client::lists::ImportSyncStatus>,
     #[serde(rename = "policy", default)]
     _policy: Option<String>,
     #[serde(rename = "split", default)]
@@ -961,8 +1026,11 @@ pub(super) struct ExportCustomField {
     _name: String,
     #[serde(rename = "type")]
     _type: ExportCustomFieldType,
-    #[serde(rename = "settings")]
-    _settings: CustomFieldsSettings,
+    #[serde(
+        rename = "settings",
+        deserialize_with = "crate::client::custom_fields::settings_object"
+    )]
+    _settings: crate::client::CustomFieldSettings,
     #[serde(rename = "showOnCard")]
     _show_on_card: bool,
     #[serde(rename = "automaticallyOnCard")]
@@ -992,6 +1060,14 @@ pub(super) struct ExportCustomField {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportCard {
+    #[serde(rename = "jiraIssueHistory", default, deserialize_with = "optional")]
+    _jira_issue_history: Option<DiscardVec<Object<JiraIssueHistoryEntry>>>,
+    #[serde(rename = "jiraRemoteLinks", default, deserialize_with = "optional")]
+    _jira_remote_links: Option<DiscardVec<Object<JiraRemoteLink>>>,
+    #[serde(rename = "assigneeEffort", default, deserialize_with = "optional")]
+    _assignee_effort: Option<crate::client::cards::StoredAssigneeEffort>,
+    #[serde(rename = "reminderAt", default)]
+    _reminder_at: Option<Date>,
     #[serde(rename = "flow", default)]
     _flow: Option<Box<CardFlow>>,
     #[serde(rename = "estimatedHours", default)]
@@ -1008,8 +1084,226 @@ pub(super) struct ExportCard {
     _drawings: Option<Vec<CardDrawing>>,
     #[serde(rename = "customFieldLinks", default)]
     _custom_field_links: Option<Vec<CardCustomFieldLink>>,
-    #[serde(rename = "syncLastSource", default)]
-    _sync_last_source: Option<CardSyncLastSource>,
+    #[serde(
+        rename = "syncLastSource",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _sync_last_source: Option<Box<CardSyncLastSource>>,
+    #[serde(
+        rename = "syncChecklistSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _sync_checklist_source_key: Option<String>,
+    #[serde(rename = "syncParentId", default, deserialize_with = "optional")]
+    _sync_parent_id: Option<String>,
+    #[serde(rename = "syncDependencyKeys", default, deserialize_with = "optional")]
+    _sync_dependency_keys: Option<Vec<String>>,
+    #[serde(
+        rename = "notionSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _notion_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "teamworkSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _teamwork_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "asanaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _asana_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "clickupSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _clickup_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "linearSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _linear_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "plankaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planka_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "wrikeSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _wrike_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "mondaySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _monday_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "repositorySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _repository_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "taigaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _taiga_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "kanboardSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _kanboard_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "fizzySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _fizzy_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "plannerSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planner_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "businessmapSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _businessmap_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "meistertaskSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _meistertask_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "redmineSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _redmine_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "basecampSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _basecamp_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "planeSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _plane_synced_member_ids: Option<Vec<String>>,
+    #[serde(rename = "deckSyncedMemberIds", default, deserialize_with = "optional")]
+    _deck_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "todoistSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _todoist_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "kanbanflowSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _kanbanflow_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "trelloSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _trello_synced_member_ids: Option<Vec<String>>,
+    #[serde(rename = "jiraSyncedMemberIds", default, deserialize_with = "optional")]
+    _jira_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectSyncedWatcherIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_synced_watcher_ids: Option<Vec<String>>,
+    #[serde(rename = "jiraSyncedVoterIds", default, deserialize_with = "optional")]
+    _jira_synced_voter_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectTimeEntriesOmitted",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_time_entries_omitted: Option<u64>,
+    #[serde(
+        rename = "openProjectTimeEntries",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_time_entries: Option<DiscardVec<Object<StoredTimeEntry>>>,
+    #[serde(
+        rename = "syncArchivedFromSourceAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _sync_archived_from_source_at: Option<Date>,
+    #[serde(
+        rename = "syncMsTodoPreviousStatus",
+        default,
+        deserialize_with = "crate::client::decoding::optional_enum"
+    )]
+    _sync_ms_todo_previous_status: Option<MsTodoPreviousStatus>,
+    #[serde(
+        rename = "syncTodoistOccurrence",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _sync_todoist_occurrence: Option<SyncTodoistOccurrence>,
+    #[serde(
+        rename = "googleTaskOrderBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _google_task_order_baseline: Option<GoogleTaskOrderBaseline>,
+    #[serde(
+        rename = "googleTaskParentBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _google_task_parent_baseline: Option<GoogleTaskParentBaseline>,
+    #[serde(
+        rename = "plankaLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _planka_label_baseline: Option<PlankaLabelBaseline>,
+    #[serde(
+        rename = "jiraLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _jira_label_baseline: Option<JiraLabelBaseline>,
+    #[serde(
+        rename = "msTodoLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _ms_todo_label_baseline: Option<MsTodoLabelBaseline>,
     #[serde(rename = "email", default)]
     _email: Option<CardEmail>,
     #[serde(rename = "scrumRevision", default)]
@@ -1189,8 +1483,58 @@ pub(super) struct ExportCard {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ExportComment {
+    #[serde(rename = "openProjectJournal")]
+    _open_project_journal: Option<OpenProjectJournal>,
+    #[serde(rename = "openProjectActivityDetailLengths")]
+    _open_project_activity_detail_lengths: Option<Vec<u64>>,
     #[serde(rename = "syncCommentId", default, deserialize_with = "optional")]
     _sync_comment_id: Option<String>,
+    #[serde(
+        rename = "openProjectCommentSendStartedAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_comment_send_started_at: Option<Date>,
+    #[serde(
+        rename = "openProjectSentCommentId",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_sent_comment_id: Option<String>,
+    #[serde(
+        rename = "jiraCommentSendStartedAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _jira_comment_send_started_at: Option<Date>,
+    #[serde(
+        rename = "jiraCommentDeliveryId",
+        default,
+        deserialize_with = "optional"
+    )]
+    _jira_comment_delivery_id: Option<String>,
+    #[serde(rename = "jiraSentCommentId", default, deserialize_with = "optional")]
+    _jira_sent_comment_id: Option<String>,
+    #[serde(
+        rename = "plankaCommentSendStartedAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planka_comment_send_started_at: Option<Date>,
+    #[serde(rename = "plankaSentCommentId", default, deserialize_with = "optional")]
+    _planka_sent_comment_id: Option<String>,
+    #[serde(
+        rename = "plankaCommentSentBaseline",
+        default,
+        deserialize_with = "crate::client::decoding::present_object"
+    )]
+    _planka_comment_sent_baseline: Option<PlankaCommentSentBaseline>,
+    #[serde(
+        rename = "todoistSendStartedAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _todoist_send_started_at: Option<Date>,
     #[serde(rename = "cardId")]
     _card_id: String,
     #[serde(rename = "text")]
@@ -1308,6 +1652,18 @@ pub(super) struct ExportActivitySource {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Checklists {
+    #[serde(rename = "plankaRemoteId")]
+    _planka_remote_id: Option<String>,
+    #[serde(rename = "plankaSyncTitle")]
+    _planka_sync_title: Option<String>,
+    #[serde(rename = "plankaSyncSourceKey")]
+    _planka_sync_source_key: Option<String>,
+    #[serde(rename = "plankaSyncSort")]
+    _planka_sync_sort: Option<Number>,
+    #[serde(rename = "plankaCreateStartedAt")]
+    _planka_create_started_at: Option<Date>,
+    #[serde(rename = "startAt", default)]
+    _start_at: Option<Date>,
     #[serde(rename = "lastResetAt", default)]
     _last_reset_at: Option<String>,
     #[serde(rename = "resetInterval", default)]
@@ -1357,6 +1713,74 @@ pub(super) struct Checklists {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ChecklistItems {
+    #[serde(
+        rename = "plannerSyncSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planner_sync_source_key: Option<String>,
+    #[serde(
+        rename = "plannerSyncBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _planner_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(
+        rename = "focalboardSyncSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _focalboard_sync_source_key: Option<String>,
+    #[serde(
+        rename = "focalboardSyncBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _focalboard_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(rename = "fizzySyncSourceKey", default, deserialize_with = "optional")]
+    _fizzy_sync_source_key: Option<String>,
+    #[serde(
+        rename = "fizzySyncBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _fizzy_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(
+        rename = "basecampSyncSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _basecamp_sync_source_key: Option<String>,
+    #[serde(
+        rename = "basecampSyncBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _basecamp_sync_baseline: Option<DatedSyncBaseline>,
+    #[serde(
+        rename = "businessmapSyncSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _businessmap_sync_source_key: Option<String>,
+    #[serde(
+        rename = "businessmapSyncBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _businessmap_sync_baseline: Option<DatedSyncBaseline>,
+    #[serde(rename = "plankaRemoteId")]
+    _planka_remote_id: Option<String>,
+    #[serde(rename = "plankaSyncTitle")]
+    _planka_sync_title: Option<String>,
+    #[serde(rename = "plankaSyncSourceKey")]
+    _planka_sync_source_key: Option<String>,
+    #[serde(rename = "plankaSyncSort")]
+    _planka_sync_sort: Option<Number>,
+    #[serde(rename = "plankaCreateStartedAt")]
+    _planka_create_started_at: Option<Date>,
+    #[serde(rename = "plankaSyncFinished")]
+    _planka_sync_finished: Option<bool>,
     #[serde(rename = "assigneeId", default, deserialize_with = "optional")]
     _assignee_id: Option<String>,
     #[serde(rename = "linkedCardId", default, deserialize_with = "optional")]
@@ -1388,6 +1812,14 @@ pub(super) struct ChecklistItems {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Cards {
+    #[serde(rename = "jiraIssueHistory", default, deserialize_with = "optional")]
+    _jira_issue_history: Option<DiscardVec<Object<JiraIssueHistoryEntry>>>,
+    #[serde(rename = "jiraRemoteLinks", default, deserialize_with = "optional")]
+    _jira_remote_links: Option<DiscardVec<Object<JiraRemoteLink>>>,
+    #[serde(rename = "assigneeEffort", default, deserialize_with = "optional")]
+    _assignee_effort: Option<crate::client::cards::StoredAssigneeEffort>,
+    #[serde(rename = "reminderAt", default)]
+    _reminder_at: Option<Date>,
     #[serde(rename = "flow", default)]
     _flow: Option<Box<CardFlow>>,
     #[serde(rename = "estimatedHours", default)]
@@ -1404,8 +1836,226 @@ pub(super) struct Cards {
     _drawings: Option<Vec<CardDrawing>>,
     #[serde(rename = "customFieldLinks", default)]
     _custom_field_links: Option<Vec<CardCustomFieldLink>>,
-    #[serde(rename = "syncLastSource", default)]
-    _sync_last_source: Option<CardSyncLastSource>,
+    #[serde(
+        rename = "syncLastSource",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _sync_last_source: Option<Box<CardSyncLastSource>>,
+    #[serde(
+        rename = "syncChecklistSourceKey",
+        default,
+        deserialize_with = "optional"
+    )]
+    _sync_checklist_source_key: Option<String>,
+    #[serde(rename = "syncParentId", default, deserialize_with = "optional")]
+    _sync_parent_id: Option<String>,
+    #[serde(rename = "syncDependencyKeys", default, deserialize_with = "optional")]
+    _sync_dependency_keys: Option<Vec<String>>,
+    #[serde(
+        rename = "notionSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _notion_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "teamworkSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _teamwork_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "asanaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _asana_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "clickupSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _clickup_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "linearSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _linear_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "plankaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planka_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "wrikeSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _wrike_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "mondaySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _monday_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "repositorySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _repository_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "taigaSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _taiga_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "kanboardSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _kanboard_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "fizzySyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _fizzy_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "plannerSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _planner_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "businessmapSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _businessmap_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "meistertaskSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _meistertask_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "redmineSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _redmine_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "basecampSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _basecamp_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "planeSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _plane_synced_member_ids: Option<Vec<String>>,
+    #[serde(rename = "deckSyncedMemberIds", default, deserialize_with = "optional")]
+    _deck_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "todoistSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _todoist_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "kanbanflowSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _kanbanflow_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "trelloSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _trello_synced_member_ids: Option<Vec<String>>,
+    #[serde(rename = "jiraSyncedMemberIds", default, deserialize_with = "optional")]
+    _jira_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectSyncedMemberIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_synced_member_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectSyncedWatcherIds",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_synced_watcher_ids: Option<Vec<String>>,
+    #[serde(rename = "jiraSyncedVoterIds", default, deserialize_with = "optional")]
+    _jira_synced_voter_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "openProjectTimeEntriesOmitted",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_time_entries_omitted: Option<u64>,
+    #[serde(
+        rename = "openProjectTimeEntries",
+        default,
+        deserialize_with = "optional"
+    )]
+    _open_project_time_entries: Option<DiscardVec<Object<StoredTimeEntry>>>,
+    #[serde(
+        rename = "syncArchivedFromSourceAt",
+        default,
+        deserialize_with = "optional"
+    )]
+    _sync_archived_from_source_at: Option<Date>,
+    #[serde(
+        rename = "syncMsTodoPreviousStatus",
+        default,
+        deserialize_with = "crate::client::decoding::optional_enum"
+    )]
+    _sync_ms_todo_previous_status: Option<MsTodoPreviousStatus>,
+    #[serde(
+        rename = "syncTodoistOccurrence",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _sync_todoist_occurrence: Option<SyncTodoistOccurrence>,
+    #[serde(
+        rename = "googleTaskOrderBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _google_task_order_baseline: Option<GoogleTaskOrderBaseline>,
+    #[serde(
+        rename = "googleTaskParentBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _google_task_parent_baseline: Option<GoogleTaskParentBaseline>,
+    #[serde(
+        rename = "plankaLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _planka_label_baseline: Option<PlankaLabelBaseline>,
+    #[serde(
+        rename = "jiraLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _jira_label_baseline: Option<JiraLabelBaseline>,
+    #[serde(
+        rename = "msTodoLabelBaseline",
+        default,
+        deserialize_with = "present_object"
+    )]
+    _ms_todo_label_baseline: Option<MsTodoLabelBaseline>,
     #[serde(rename = "email", default)]
     _email: Option<CardEmail>,
     #[serde(rename = "scrumRevision", default)]
@@ -1832,33 +2482,6 @@ pub(super) enum ExportCustomFieldType {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct CustomFieldsSettings {
-    #[serde(rename = "jiraTimeField", default, deserialize_with = "optional")]
-    _jira_time_field: Option<Option<String>>,
-    #[serde(rename = "jiraEstimateFieldId", default, deserialize_with = "optional")]
-    _jira_estimate_field_id: Option<Option<String>>,
-    #[serde(rename = "jiraEstimateUnit", default, deserialize_with = "optional")]
-    _jira_estimate_unit: Option<Option<String>>,
-    #[serde(rename = "currencyCode", default, deserialize_with = "optional")]
-    _currency_code: Option<Option<String>>,
-    #[serde(rename = "dropdownItems", default, deserialize_with = "optional")]
-    _dropdown_items: Option<Option<DiscardVec<CustomFieldsSettingsDropdownitems>>>,
-    #[serde(
-        rename = "stringtemplateFormat",
-        default,
-        deserialize_with = "optional"
-    )]
-    _stringtemplate_format: Option<Option<String>>,
-    #[serde(
-        rename = "stringtemplateSeparator",
-        default,
-        deserialize_with = "optional"
-    )]
-    _stringtemplate_separator: Option<Option<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(super) struct CardsCustomfields {
     #[serde(rename = "_id", default, deserialize_with = "optional")]
     __id: Option<Option<String>>,
@@ -2045,15 +2668,6 @@ pub(super) struct ExportUserProfile {
     _avatar_file_name: Option<String>,
     #[serde(rename = "avatarFileType", default, deserialize_with = "optional")]
     _avatar_file_type: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct CustomFieldsSettingsDropdownitems {
-    #[serde(rename = "_id")]
-    __id: String,
-    #[serde(rename = "name")]
-    _name: String,
 }
 
 #[derive(Deserialize)]

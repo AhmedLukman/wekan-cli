@@ -46,7 +46,10 @@ pub(super) async fn execute(
             &args.board_id,
             &args.card_id,
             &args.comment_id,
-            &CreateCommentRequest { text: args.text },
+            &CreateCommentRequest {
+                parent_id: None,
+                text: args.text,
+            },
             context.record().token(),
         )
         .await

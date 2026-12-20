@@ -1,0 +1,17 @@
+{
+  "msListsApi": true,
+  "name": "Catalog board",
+  "columns": [],
+  "items": [
+    {
+      "id": "101",
+      "title": "Catalog card",
+      "name": "Catalog card",
+      "summary": "Catalog card",
+      "subject": "Catalog card",
+      "fields": {
+        "Title": "Catalog card"
+      }
+    }
+  ]
+}

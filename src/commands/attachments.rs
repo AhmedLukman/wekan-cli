@@ -25,7 +25,7 @@ pub struct AttachmentArgs {
 pub enum AttachmentCommand {
     /// Export a native artifact to a file or validated raw stdout.
     Export(export::ExportArgs),
-    /// List attachments. Wekan v13.28 ignores deeper selectors and returns all board attachments.
+    /// List attachments on a board, swimlane, list, or card.
     List(list::ListArgs),
     /// Read attachment metadata and versions.
     Get(get::GetArgs),

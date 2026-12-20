@@ -52,6 +52,8 @@ async fn invoke(client: &WekanClient, index: usize) -> Result<(), ClientError> {
                 .create_integration(
                     "b",
                     &CreateIntegrationRequest {
+                        signing_secret: None,
+                        changed_fields: None,
                         url: "https://8.8.8.8/hook".into(),
                     },
                     &token,

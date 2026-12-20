@@ -36,7 +36,7 @@ pub(crate) async fn execute(
     factory: &WekanClientFactory,
     store: &dyn CredentialStore,
 ) -> Result<CommandSuccess, AppError> {
-    args.delivery.validate()?;
+    args.delivery.file.validate()?;
     let request = ExportRequest {
         fields: args.fields,
         language: args.locale.language,

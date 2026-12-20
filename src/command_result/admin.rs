@@ -12,7 +12,7 @@ pub use login_providers::{
 };
 pub use problems::{
     DetectedProblem, EventActor, EventLocation, NewProblemCount, ProblemAcknowledgment,
-    ProblemEvent, ProblemPage, ProblemsOverview, ProgressProblem,
+    ProblemEvent, ProblemPage, ProblemSummary, ProblemsOverview, ProgressProblem,
 };
 
 use crate::client::admin::people::{
@@ -60,6 +60,9 @@ pub enum GlobalSettingField {
     HideLogo,
     HideCardCounterList,
     HideBoardMemberList,
+    ShowCardAvatarFullNames,
+    ShowMinicardAvatarFullNames,
+    AllowDomainInvitations,
     CustomLoginLogoImageUrl,
     CustomLoginLogoLinkUrl,
     CustomHelpLinkUrl,
@@ -110,6 +113,9 @@ pub struct GlobalSettingsDetail {
     pub hide_logo: Option<bool>,
     pub hide_card_counter_list: Option<bool>,
     pub hide_board_member_list: Option<bool>,
+    pub show_card_avatar_full_names: Option<bool>,
+    pub show_minicard_avatar_full_names: Option<bool>,
+    pub allow_domain_invitations: Option<bool>,
     pub custom_login_logo_image_url: Option<String>,
     pub custom_login_logo_link_url: Option<String>,
     pub custom_help_link_url: Option<String>,
@@ -151,6 +157,9 @@ impl From<global::GlobalSettingsDocument> for GlobalSettingsDetail {
             hide_logo: d.hide_logo,
             hide_card_counter_list: d.hide_card_counter_list,
             hide_board_member_list: d.hide_board_member_list,
+            show_card_avatar_full_names: d.show_card_avatar_full_names,
+            show_minicard_avatar_full_names: d.show_minicard_avatar_full_names,
+            allow_domain_invitations: d.allow_domain_invitations,
             custom_login_logo_image_url: d.custom_login_logo_image_url,
             custom_login_logo_link_url: d.custom_login_logo_link_url,
             custom_help_link_url: d.custom_help_link_url,

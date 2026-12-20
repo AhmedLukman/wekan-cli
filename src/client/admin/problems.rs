@@ -35,6 +35,7 @@ pub struct DetectedProblem {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewProblemCount {
+    pub top: Vec<ProblemSummary>,
     pub stream: String,
     pub count: u64,
 }
@@ -213,4 +214,17 @@ impl WekanClient {
         }
         Ok(response)
     }
+}
+
+#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[serde(
+    deny_unknown_fields,
+    rename_all(deserialize = "camelCase", serialize = "snake_case")
+)]
+pub struct ProblemSummary {
+    pub bleed: String,
+    pub source: String,
+    pub count: u64,
+    pub at: Option<String>,
+    pub who: String,
 }

@@ -1,9 +1,114 @@
 use super::support::*;
+
+async fn verify_sync_delivery(
+    app: &live::LiveApp,
+    server: &str,
+    board: &str,
+    card: &str,
+    id: &str,
+) {
+    use serde_json::json;
+
+    // Mirror the independent pending and delivered records from listSyncWriteBack.js.
+    // Do not contact external trackers from the test stack.
+    let at = "2028-04-01T09:00:00.000Z";
+    let delivery = "a9e4957c-58af-4a7d-b2ef-4ea3e16f9032";
+    let source = r#"["planka","https://planka.example.test","123"]"#;
+    let baseline = json!({"sourceKey":source,"cardId":"42","text":"Sent text"});
+    let records = [
+        json!({"openProjectCommentSendStartedAt":at}),
+        json!({"openProjectSentCommentId":"456"}),
+        json!({"jiraCommentSendStartedAt":at,"jiraCommentDeliveryId":delivery}),
+        json!({"jiraSentCommentId":"123"}),
+        json!({"plankaCommentSendStartedAt":at,"plankaCommentSentBaseline":baseline}),
+        json!({"plankaSentCommentId":"789","plankaCommentSentBaseline":baseline}),
+        json!({"todoistSendStartedAt":at}),
+    ];
+    attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const comments=db.getSiblingDB('wekan').card_comments;
+        const original=comments.findOne({_id:p.id});
+        comments.insertMany(p.records.map((record,i)=>{
+            for (const key of Object.keys(record)) if (key.endsWith('At')) record[key]=new Date(record[key]);
+            return {...original,...record,_id:p.id+i};
+        }));
+        print('{}');"#,
+        &json!({"id":id,"records":records}),
+    );
+    let export = super::exports::external_export(app, server, board, "json").await;
+    let comments = export["comments"].as_array().unwrap();
+    for (index, record) in records.iter().enumerate() {
+        let comment_id = format!("{id}{index}");
+        let exported = comments.iter().find(|c| c["_id"] == comment_id).unwrap();
+        let detail = live::run(
+            app,
+            server,
+            &[
+                "comment",
+                "get",
+                &comment_id,
+                "--board",
+                board,
+                "--card",
+                card,
+            ],
+        )
+        .await
+        .unwrap();
+        for (wire, output) in [
+            (
+                "openProjectCommentSendStartedAt",
+                "open_project_comment_send_started_at",
+            ),
+            ("openProjectSentCommentId", "open_project_sent_comment_id"),
+            ("jiraCommentSendStartedAt", "jira_comment_send_started_at"),
+            ("jiraCommentDeliveryId", "jira_comment_delivery_id"),
+            ("jiraSentCommentId", "jira_sent_comment_id"),
+            (
+                "plankaCommentSendStartedAt",
+                "planka_comment_send_started_at",
+            ),
+            ("plankaSentCommentId", "planka_sent_comment_id"),
+            ("todoistSendStartedAt", "todoist_send_started_at"),
+        ] {
+            assert_eq!(exported.get(wire), record.get(wire), "{wire}");
+            assert_eq!(detail.get(output), Some(&record[wire]), "{output}");
+        }
+        assert_eq!(
+            exported.get("plankaCommentSentBaseline"),
+            record.get("plankaCommentSentBaseline")
+        );
+        if record.get("plankaCommentSentBaseline").is_some() {
+            assert_eq!(
+                detail["planka_comment_sent_baseline"],
+                json!({"source_key":source,"card_id":"42","text":"Sent text"})
+            );
+        }
+        execute_live_comment(
+            app,
+            server,
+            &[
+                "delete",
+                &comment_id,
+                "--board",
+                board,
+                "--card",
+                card,
+                "--yes",
+            ],
+        )
+        .await
+        .unwrap();
+    }
+}
+
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_COMMENT_E2E_URL"]
-async fn complete_comment_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_COMMENT_E2E_URL"]
+async fn complete_comment_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_COMMENT_E2E_URL")
-        .expect("set WEKAN_COMMENT_E2E_URL to a fresh isolated Wekan v13.28 server URL");
+        .expect("set WEKAN_COMMENT_E2E_URL to a fresh isolated Wekan v13.65 server URL");
     let canonical_server = ServerUrl::parse(&server)
         .expect("the live-test Wekan URL must be valid")
         .as_str()
@@ -156,6 +261,14 @@ async fn complete_comment_lifecycle_matches_wekan_v13_28() {
     assert_eq!(detail.text, "Initial comment");
     assert_eq!(detail.parent_id, None);
     assert_eq!(detail.sync_comment_id, None);
+    verify_sync_delivery(
+        &app,
+        &server,
+        &board.board_id,
+        &card.card_id,
+        &created.comment_id,
+    )
+    .await;
     super::support::attachment_fixtures::fixture_command(
         "mongodb",
         "mongosh",

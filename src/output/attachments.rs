@@ -1,11 +1,7 @@
-use crate::command_result::{AttachmentCollectionSuccess, AttachmentScope};
+use crate::command_result::AttachmentCollectionSuccess;
 
 pub(super) fn list(data: &AttachmentCollectionSuccess) -> String {
-    let mut lines = Vec::new();
-    if data.requested_scope != AttachmentScope::Board {
-        lines.push("Warning: Wekan v13.28 ignores swimlane/list/card selectors; these are all board attachments.".to_owned());
-    }
-    lines.push(format!("{} attachment(s)", data.count));
+    let mut lines = vec![format!("{} attachment(s)", data.count)];
     for attachment in &data.attachments {
         lines.push(format!(
             "{}  {}  {} bytes",

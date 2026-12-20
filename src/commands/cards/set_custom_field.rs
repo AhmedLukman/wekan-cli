@@ -12,6 +12,9 @@ use crate::{
 use clap::Args;
 #[derive(Debug, Args)]
 pub struct SetCustomFieldArgs {
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     /// Wekan board ID.
     #[arg(long = "board",value_parser=non_empty,help_heading="Target")]
     pub board_id: String,
@@ -51,6 +54,7 @@ pub(super) async fn execute(
             &args.card_id,
             &args.custom_field_id,
             &request,
+            &args.revision,
             context.record().token(),
         )
         .await

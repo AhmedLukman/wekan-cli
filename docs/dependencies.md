@@ -1,7 +1,7 @@
 # Card dependencies
 
 The root `wekan dependency` family manages the five dependency REST operations
-in Wekan v13.28. A dependency is stored on a source card and references a target
+in Wekan v13.65. A dependency is stored on a source card and references a target
 card. The commands require board IDs, with no list selector.
 
 ```console
@@ -49,8 +49,8 @@ so its values can differ from `dependency list` (absent/null properties both
 render as null in card output). Raw card dependency types are
 optional nullable strings; normalized dependency responses require a named type.
 
-An update without metadata and a POST targeting the same card, an absent card,
-or a card on a different board return HTTP 500 with `Internal server error`.
+An empty update, an invalid dependency type or a target on the same card,
+a missing card or another board returns HTTP 400 with a validation message.
 A missing source card returns HTTP 404. Updating or deleting an edge that does
 not exist also returns HTTP 404. The CLI reports `not_found` and identifies the missing resource. Successful updates and deletions return the
 source card ID. Deleting a target
@@ -83,9 +83,9 @@ missing required fields, or mismatched acknowledgment IDs produce
 Human output reports the completed action and escapes terminal controls.
 
 The pinned contract and normalization behavior are implemented in
-[`server/models/dependencies.js`](https://github.com/wekan/wekan/blob/v13.28/server/models/dependencies.js)
+[`server/models/dependencies.js`](https://github.com/wekan/wekan/blob/v13.65/server/models/dependencies.js)
 and
-[`models/metadata/dependencies.js`](https://github.com/wekan/wekan/blob/v13.28/models/metadata/dependencies.js).
+[`models/metadata/dependencies.js`](https://github.com/wekan/wekan/blob/v13.65/models/metadata/dependencies.js).
 
 Declining dependency deletion returns the shared cancellation result with
 operation `dependency_delete`.

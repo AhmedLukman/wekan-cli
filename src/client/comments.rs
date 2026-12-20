@@ -6,8 +6,16 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use super::{ClientError, WekanClient, transport::decode_success};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(
+    deny_unknown_fields,
+    rename_all(deserialize = "camelCase", serialize = "snake_case")
+)]
 pub struct CommentSummary {
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub created_at: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub modified_at: Option<String>,
+    pub parent_id: String,
     #[serde(rename(deserialize = "_id", serialize = "comment_id"))]
     pub comment_id: String,
     #[serde(rename(deserialize = "comment", serialize = "text"))]
@@ -22,6 +30,8 @@ pub struct CommentSummary {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct CommentDocument {
+    pub open_project_journal: Option<crate::client::metadata::OpenProjectJournal>,
+    pub open_project_activity_detail_lengths: Option<Vec<u64>>,
     #[serde(rename(deserialize = "_id", serialize = "comment_id"))]
     pub comment_id: String,
     pub board_id: String,
@@ -34,10 +44,37 @@ pub struct CommentDocument {
     #[serde(rename(deserialize = "userId", serialize = "author_id"))]
     pub author_id: String,
     pub sync_comment_id: Option<String>,
+    #[serde(default, deserialize_with = "send_started_at")]
+    pub open_project_comment_send_started_at: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub open_project_sent_comment_id: Option<String>,
+    #[serde(default, deserialize_with = "send_started_at")]
+    pub jira_comment_send_started_at: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub jira_comment_delivery_id: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub jira_sent_comment_id: Option<String>,
+    #[serde(default, deserialize_with = "send_started_at")]
+    pub planka_comment_send_started_at: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub planka_sent_comment_id: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub planka_comment_sent_baseline: Option<crate::client::metadata::PlankaCommentSentBaseline>,
+    #[serde(default, deserialize_with = "send_started_at")]
+    pub todoist_send_started_at: Option<String>,
+}
+
+fn send_started_at<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let timestamp = String::deserialize(d)?;
+    super::datetime::validate_response_date(&timestamp)
+        .map_err(|()| serde::de::Error::custom("invalid comment delivery timestamp"))?;
+    Ok(Some(timestamp))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct CreateCommentRequest {
+    #[serde(rename = "parentId", skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
     #[serde(rename = "comment")]
     pub text: String,
 }
@@ -59,7 +96,53 @@ struct IdResponse {
     id: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BoardComment {
+    #[serde(rename = "_id")]
+    pub comment_id: String,
+    #[serde(rename = "comment")]
+    pub text: String,
+    pub author_id: String,
+    pub card_id: String,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub created_at: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub modified_at: Option<String>,
+    pub parent_id: String,
+}
+
 impl WekanClient {
+    pub async fn board_comments(
+        &self,
+        board: &str,
+        since: Option<&str>,
+        token: &SecretString,
+    ) -> Result<Vec<BoardComment>, ClientError> {
+        let mut url = self.board_endpoint(board, Some("comments"))?;
+        if let Some(since) = since {
+            url.query_pairs_mut().append_pair("since", since);
+        }
+        let bytes = self
+            .execute_success_request_with_limit(
+                self.http
+                    .get(url)
+                    .header(ACCEPT, "application/json")
+                    .bearer_auth(token.expose_secret()),
+                64 * 1024 * 1024,
+            )
+            .await?;
+        let comments: Vec<BoardComment> = decode_success(&bytes, "board comments", true)?;
+        for item in &comments {
+            require_non_empty(&item.card_id, "board comments", "card id")?;
+            require_non_empty(&item.comment_id, "board comments", "comment id")?;
+            require_non_empty(&item.author_id, "board comments", "author id")?;
+            require_comment_text(&item.text, "board comments")?;
+            validate_summary_times(&item.created_at, &item.modified_at)?;
+        }
+        Ok(comments)
+    }
+
     pub async fn update_comment(
         &self,
         board_id: &str,
@@ -212,10 +295,24 @@ impl WekanClient {
     }
 }
 
+fn validate_summary_times(
+    created: &Option<String>,
+    modified: &Option<String>,
+) -> Result<(), ClientError> {
+    if let Some(time) = created {
+        validate_date_time(time, "createdAt")?;
+    }
+    if let Some(time) = modified {
+        validate_date_time(time, "modifiedAt")?;
+    }
+    Ok(())
+}
+
 fn validate_comment_summaries(
     comments: Vec<CommentSummary>,
 ) -> Result<Vec<CommentSummary>, ClientError> {
     for comment in &comments {
+        validate_summary_times(&comment.created_at, &comment.modified_at)?;
         require_non_empty(&comment.comment_id, "card comment collection", "comment id")?;
         require_comment_text(&comment.text, "card comment collection")?;
         require_non_empty(&comment.author_id, "card comment collection", "author id")?;

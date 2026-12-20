@@ -23,9 +23,13 @@ impl SecretInputProvider for Secrets {
 async fn run(app: &App<CapturingStore, Secrets>, server: &str, args: &[&str]) -> CommandSuccess {
     let mut argv = vec!["wekan", "--server", server, "--output", "json"];
     argv.extend_from_slice(args);
-    app.execute(Cli::try_parse_from(argv).unwrap().command)
-        .await
-        .unwrap()
+    app.execute(
+        crate::support::live::parse(app.credential_store(), server, &argv)
+            .await
+            .command,
+    )
+    .await
+    .unwrap()
 }
 
 fn seed_workspace_tree(user_id: &str, tree: &serde_json::Value) {
@@ -144,8 +148,8 @@ async fn verify_workspace_tree_decoding(
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_COMPATIBILITY_E2E_URL"]
-async fn audited_behavior_gaps_match_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_COMPATIBILITY_E2E_URL"]
+async fn audited_behavior_gaps_match_wekan_v13_65() {
     let server = env::var("WEKAN_COMPATIBILITY_E2E_URL").unwrap();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -570,8 +574,9 @@ async fn audited_behavior_gaps_match_wekan_v13_28() {
         .iter()
         .find(|member| member["userId"] == admin_id)
         .unwrap();
-    assert_eq!(owner["isActive"], false);
-    assert_eq!(owner["isAdmin"], false);
+    // A self-transfer returns an empty result and keeps the active administrator.
+    assert_eq!(owner["isActive"], true);
+    assert_eq!(owner["isAdmin"], true);
 
     run(&app, &server, &["auth", "logout", "--yes"]).await;
     http.post(format!("{server}/users/logout"))

@@ -9,7 +9,7 @@ use crate::{
         client_error::map_client_error_with_not_found,
         credential_ops::{lock_credential_mutation, map_credential_load_error},
     },
-    credentials::{CredentialStore, SecretInputProvider},
+    credentials::{CredentialStore, SecretInputProvider, read_nonempty_secret},
     error::{AppError, ErrorCode, ErrorDetails},
     exit_code::StableExitCode,
     input::{
@@ -19,7 +19,7 @@ use crate::{
     redaction::Redactor,
 };
 use clap::Args;
-use secrecy::{ExposeSecret, SecretString};
+use secrecy::ExposeSecret;
 use time::OffsetDateTime;
 
 #[derive(Debug, Args)]
@@ -78,18 +78,10 @@ pub(super) async fn execute(
         )));
     }
     let token = if args.token_stdin {
-        let raw = secrets.read_raw_secret()?;
-        let value = raw.expose_secret();
-        let value = value
-            .strip_suffix("\r\n")
-            .or_else(|| value.strip_suffix('\n'))
-            .unwrap_or(value);
-        if value.is_empty() {
-            return Err(AppError::invalid_input(
-                "token stdin must not be empty; use --all to delete all tokens; no request was sent",
-            ));
-        }
-        Some(SecretString::from(value.to_owned()))
+        Some(read_nonempty_secret(
+            secrets,
+            "token stdin must not be empty; use --all to delete all tokens; no request was sent",
+        )?)
     } else {
         None
     };

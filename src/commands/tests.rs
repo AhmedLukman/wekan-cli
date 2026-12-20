@@ -336,7 +336,7 @@ async fn copy_move_commands_send_one_request_and_render_completed_actions() {
                 assert!(value.get("warnings").is_none());
                 let completed = if action == "copy" { "copied" } else { "moved" };
                 let heading = if family == "list" && action == "move" {
-                    "cross-board list move request accepted (source list retained; position ignored):".to_owned()
+                    "cross-board list move request accepted (source list retained):".to_owned()
                 } else {
                     format!("{family} {completed}:")
                 };

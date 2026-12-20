@@ -86,6 +86,8 @@ pub struct ErrorDetails {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invalid_label_ids: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_fields: Option<Vec<crate::command_result::MissingCardField>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub file_saved: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub destination: Option<String>,
@@ -109,6 +111,8 @@ pub struct ErrorDetails {
     pub wekan_status_code: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

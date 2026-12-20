@@ -267,6 +267,8 @@ async fn valid_credentials_return_only_the_allowlisted_profile() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "_id": "user-1",
             "username": "alice",
+            "legalAcceptances":{"terms":{"version":1,"at":"2026-09-06T10:00:00Z"}},
+            "loginDisabledAt":"2026-09-06T10:00:00Z",
             "emails": [{"address": "alice@example.com", "verified": true}],
             "profile": {
                 "fullname": "Alice Example", "language": "en",
@@ -294,17 +296,15 @@ async fn valid_credentials_return_only_the_allowlisted_profile() {
         panic!("expected authentication status success")
     };
 
-    assert!(status.authenticated);
-    assert!(status.credential_stored);
-    assert_eq!(status.user.user_id, "user-1");
-    assert_eq!(status.user.username.as_deref(), Some("alice"));
-    assert_eq!(status.user.full_name.as_deref(), Some("Alice Example"));
-    assert_eq!(status.user.is_admin, Some(false));
-    assert_eq!(status.user.emails[0].verified, Some(true));
-    let rendered = serde_json::to_string(&status).unwrap();
-    assert!(!rendered.contains("status-token"));
-    assert!(!rendered.contains("private-board"));
-    assert!(!rendered.contains("language"));
+    assert_eq!(
+        serde_json::to_value(&status).unwrap(),
+        json!({
+            "server":status.server,"profile":status.profile,
+            "authenticated":true,"credential_stored":true,"token_expires":"2999-01-02T03:04:05Z",
+            "user":{"user_id":"user-1","username":"alice","full_name":"Alice Example",
+                "is_admin":false,"emails":[{"address":"alice@example.com","verified":true}]}
+        })
+    );
 }
 
 #[tokio::test]

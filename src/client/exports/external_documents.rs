@@ -1,17 +1,16 @@
-//! v13.28 external artifact records. Shapes verified against the matching formatter modules.
+//! v13.65 external artifact records. Shapes verified against the matching formatter modules.
 #![allow(dead_code)]
-use super::validation::{DiscardVec, Never};
-use crate::client::admin::Object;
+use super::dynamic_fields::OpenProjectFieldName;
+use super::openproject_records as records;
+use super::validation::{Date, DiscardVec, Never, optional};
+use crate::client::boards::source::{
+    JiraComponentAssigneeType, JiraProjectIdentity, JiraProjectStatus,
+};
+use crate::client::decoding::{Object, optional_enum, string_enum};
+use crate::client::metadata::JiraIssueChange;
 use serde::Deserialize;
 use serde_json::Number;
 use std::collections::BTreeMap;
-
-// Unit enums also accept externally tagged objects unless the wire value is read as a string.
-fn string_enum<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
-    T::deserialize(serde::de::value::StringDeserializer::new(
-        String::deserialize(d)?,
-    ))
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -865,8 +864,22 @@ pub(super) struct TaigaExportUsStatusesItem {
     pub is_archived: bool,
     #[serde(rename = "color")]
     pub color: String,
-    #[serde(rename = "wip_limit")]
-    pub wip_limit: (),
+    #[serde(deserialize_with = "taiga_wip_limit")]
+    pub wip_limit: Option<Number>,
+}
+
+// Taiga copies positive limits, including soft limits, to stories and swimlanes.
+fn taiga_wip_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Number>, D::Error> {
+    let limit = Option::<Number>::deserialize(d)?;
+    if limit
+        .as_ref()
+        .is_some_and(|n| n.as_f64().is_none_or(|x| x <= 0.0))
+    {
+        return Err(serde::de::Error::custom(
+            "expected a positive Taiga WIP limit",
+        ));
+    }
+    Ok(limit)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -982,8 +995,8 @@ pub(super) struct TaigaExportSeveritiesItem {
 pub(super) struct TaigaExportSwimlanesItemStatusesItem {
     #[serde(rename = "status")]
     pub status: String,
-    #[serde(rename = "wip_limit")]
-    pub wip_limit: (),
+    #[serde(deserialize_with = "taiga_wip_limit")]
+    pub wip_limit: Option<Number>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1098,10 +1111,10 @@ pub(super) struct TaigaExportEpicsItemHistoryItem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct TaigaExportEpicsItem {
-    #[serde(rename = "owner")]
-    pub owner: String,
-    #[serde(rename = "assigned_to")]
-    pub assigned_to: String,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub owner: Option<String>,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub assigned_to: Option<String>,
     #[serde(rename = "modified_date")]
     pub modified_date: String,
     #[serde(rename = "created_date")]
@@ -1139,7 +1152,15 @@ pub(super) struct TaigaExportEpicsItem {
     #[serde(rename = "tags")]
     pub tags: Vec<String>,
     #[serde(rename = "related_user_stories")]
-    pub related_user_stories: Vec<Never>,
+    pub related_user_stories: Vec<Object<TaigaRelatedStory>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TaigaRelatedStory {
+    user_story: std::num::NonZeroU64,
+    order: std::num::NonZeroU64,
+    source_project_slug: (),
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1445,10 +1466,10 @@ pub(super) struct TaigaExportIssuesItemHistoryItem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct TaigaExportIssuesItem {
-    #[serde(rename = "owner")]
-    pub owner: String,
-    #[serde(rename = "assigned_to")]
-    pub assigned_to: String,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub owner: Option<String>,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub assigned_to: Option<String>,
     #[serde(rename = "modified_date")]
     pub modified_date: String,
     #[serde(rename = "created_date")]
@@ -1481,18 +1502,18 @@ pub(super) struct TaigaExportIssuesItem {
     pub severity: String,
     #[serde(rename = "type")]
     pub r#type: String,
-    #[serde(rename = "milestone")]
-    pub milestone: (),
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub milestone: Option<String>,
     #[serde(rename = "votes")]
     pub votes: Vec<Never>,
-    #[serde(rename = "finished_date")]
-    pub finished_date: (),
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub finished_date: Option<String>,
     #[serde(rename = "external_reference")]
     pub external_reference: (),
     #[serde(rename = "tags")]
     pub tags: Vec<String>,
-    #[serde(rename = "due_date")]
-    pub due_date: String,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    pub due_date: Option<String>,
     #[serde(rename = "due_date_reason")]
     pub due_date_reason: String,
 }
@@ -1823,6 +1844,8 @@ pub(super) struct NativeKanboardExportBoard {
 pub(super) struct NativeKanboardExportColumnsItem {
     #[serde(rename = "title")]
     pub title: String,
+    #[serde(default, deserialize_with = "optional")]
+    task_limit: Option<std::num::NonZeroU64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2008,59 +2031,149 @@ pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedLinksVersion {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedLinksAssignee {
-    #[serde(rename = "title")]
-    pub title: String,
+pub(super) struct OpenProjectChoiceLink {
+    title: String,
+    #[serde(default, deserialize_with = "optional")]
+    href: Option<String>,
 }
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedLinksResponsible {
-    #[serde(rename = "title")]
-    pub title: String,
+pub(super) struct OpenProjectClearedLink {
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    href: Option<super::validation::Never>,
 }
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum OpenProjectSelection {
+    Single(Object<OpenProjectChoiceLink>),
+    Multiple(Vec<Object<OpenProjectChoiceLink>>),
+    Clear(Object<OpenProjectClearedLink>),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OpenProjectMetadataLink {
+    Named(Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>),
+    Clear(Object<OpenProjectClearedLink>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct OpenProjectReference {
+    href: String,
+    #[serde(default, deserialize_with = "optional")]
+    title: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    display_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OpenProjectPrincipal {
+    Named(Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>),
+    Reference(Object<OpenProjectReference>),
+    Clear(Object<OpenProjectClearedLink>),
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedLinksParent {
-    #[serde(rename = "href")]
-    pub href: String,
+pub(super) struct OpenProjectHref {
+    href: String,
 }
+
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedLinks {
-    #[serde(rename = "status")]
-    pub status: NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus,
-    #[serde(
-        rename = "author",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub author: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksAuthor>,
-    #[serde(
-        rename = "sprint",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub sprint: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksSprint>,
-    #[serde(default, deserialize_with = "super::validation::optional_object")]
-    pub version: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksVersion>,
-    #[serde(
-        rename = "assignee",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub assignee: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksAssignee>,
-    #[serde(
-        rename = "responsible",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub responsible: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksResponsible>,
-    #[serde(
-        rename = "parent",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub parent: Option<NativeOpenprojectExportEmbeddedElementsItemFixedLinksParent>,
+    #[serde(default, deserialize_with = "optional")]
+    budget: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    category: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    project_phase: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    project_phase_definition: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    project: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    reporter: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    r#type: Option<Object<OpenProjectMetadataLink>>,
+    #[serde(default, deserialize_with = "optional")]
+    ancestors: Option<DiscardVec<Object<OpenProjectReference>>>,
+    #[serde(default, deserialize_with = "optional")]
+    children: Option<DiscardVec<Object<OpenProjectReference>>>,
+    #[serde(default, deserialize_with = "optional")]
+    allocated_principals: Option<DiscardVec<Object<OpenProjectReference>>>,
+    #[serde(default, deserialize_with = "optional")]
+    custom_actions: Option<DiscardVec<Object<OpenProjectReference>>>,
+    #[serde(default, deserialize_with = "optional")]
+    observed_in_versions:
+        Option<DiscardVec<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>>>,
+    #[serde(default, deserialize_with = "optional")]
+    labels: Option<DiscardVec<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>>>,
+    #[serde(default, deserialize_with = "optional")]
+    categories:
+        Option<DiscardVec<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>>>,
+    #[serde(default, deserialize_with = "optional")]
+    priority: Option<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>>,
+    #[serde(default, deserialize_with = "optional")]
+    target_versions: Option<DiscardVec<Object<OpenProjectChoiceLink>>>,
+    status: Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus>,
+    #[serde(default, deserialize_with = "optional")]
+    author: Option<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksAuthor>>,
+    #[serde(default, deserialize_with = "optional")]
+    sprint: Option<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksSprint>>,
+    #[serde(default, deserialize_with = "optional")]
+    version: Option<Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksVersion>>,
+    #[serde(default, deserialize_with = "optional")]
+    assignee: Option<OpenProjectPrincipal>,
+    #[serde(default, deserialize_with = "optional")]
+    responsible: Option<OpenProjectPrincipal>,
+    #[serde(default, deserialize_with = "optional")]
+    parent: Option<Object<OpenProjectHref>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenProjectChoiceLinks {
+    #[serde(rename = "self")]
+    self_link: Object<OpenProjectReference>,
+    #[serde(default, deserialize_with = "optional")]
+    parent: Option<Object<OpenProjectHref>>,
+}
+
+#[derive(Deserialize)]
+enum HierarchyType {
+    HierarchyItem,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenProjectHierarchyItem {
+    #[serde(rename = "_type", deserialize_with = "string_enum")]
+    item_type: HierarchyType,
+    label: String,
+    #[serde(deserialize_with = "super::validation::required_nullable")]
+    short: Option<String>,
+    weight: Option<String>,
+    #[serde(rename = "_links")]
+    links: Object<OpenProjectChoiceLinks>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenProjectOption {
+    #[serde(rename = "_links")]
+    links: Object<OpenProjectChoiceLinks>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OpenProjectCatalogItem {
+    Hierarchy(Object<OpenProjectHierarchyItem>),
+    Option(Object<OpenProjectOption>),
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2087,29 +2200,43 @@ pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivi
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivitiesItem {
+    #[serde(default, deserialize_with = "optional")]
+    id: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    details: Option<DiscardVec<Object<OpenProjectActivityDetail>>>,
+    #[serde(rename = "wekanReactions", default, deserialize_with = "optional")]
+    reactions: Option<DiscardVec<Object<CommentReaction>>>,
+    #[serde(rename = "wekanCommentId")]
+    pub wekan_comment_id: Option<String>,
+    #[serde(rename = "wekanParentId")]
+    pub wekan_parent_id: Option<String>,
     #[serde(rename = "_type")]
     pub _type: String,
     #[serde(rename = "comment")]
     pub comment: NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivitiesItemComment,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
+    #[serde(rename = "createdAt", default, deserialize_with = "optional")]
+    pub created_at: Option<String>,
     #[serde(rename = "_links")]
     pub _links: NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivitiesItemLinks,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct OpenprojectRelationEndpoints {
-    pub from: Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksParent>,
-    pub to: Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksParent>,
+    pub from: Object<OpenProjectHref>,
+    pub to: Object<OpenProjectHref>,
 }
 #[derive(Deserialize)]
 pub(super) enum OpenprojectRelationResource {
     Relation,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(super) enum OpenprojectRelationType {
-    #[serde(rename = "blocked")]
+    Blocks,
     Blocked,
+    Duplicates,
+    Duplicated,
+    Relates,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2122,8 +2249,63 @@ pub(super) struct OpenprojectRelation {
     pub links: Object<OpenprojectRelationEndpoints>,
 }
 #[derive(Deserialize)]
+enum OpenProjectTimeEntryType {
+    TimeEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenProjectTimeEntryLinks {
+    user: Object<NativeOpenprojectExportEmbeddedElementsItemFixedLinksAuthor>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct OpenProjectTimeEntry {
+    #[serde(rename = "_type", deserialize_with = "string_enum")]
+    resource: OpenProjectTimeEntryType,
+    hours: String,
+    spent_on: String,
+    #[serde(default, deserialize_with = "optional")]
+    comment: Option<
+        Object<NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivitiesItemComment>,
+    >,
+    #[serde(rename = "_links", default, deserialize_with = "optional")]
+    links: Option<Object<OpenProjectTimeEntryLinks>>,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixedEmbedded {
+    #[serde(rename = "revisions", default, deserialize_with = "optional")]
+    revisions: Option<DiscardVec<Object<records::Revision>>>,
+    #[serde(rename = "fileLinks", default, deserialize_with = "optional")]
+    file_links: Option<DiscardVec<Object<records::FileLink>>>,
+    #[serde(
+        rename = "activityEmojiReactions",
+        default,
+        deserialize_with = "optional"
+    )]
+    activity_emoji_reactions: Option<DiscardVec<Object<records::EmojiReaction>>>,
+    #[serde(rename = "customActions", default, deserialize_with = "optional")]
+    custom_actions: Option<DiscardVec<Object<records::CustomAction>>>,
+    #[serde(rename = "repositoryIssues", default, deserialize_with = "optional")]
+    repository_issues: Option<DiscardVec<Object<records::RepositoryIssue>>>,
+    #[serde(
+        rename = "repositoryMergeRequests",
+        default,
+        deserialize_with = "optional"
+    )]
+    repository_merge_requests: Option<DiscardVec<Object<records::RepositoryMergeRequest>>>,
+    #[serde(rename = "repositoryBranches", default, deserialize_with = "optional")]
+    repository_branches: Option<DiscardVec<Object<records::RepositoryBranch>>>,
+    #[serde(rename = "repositoryCommits", default, deserialize_with = "optional")]
+    repository_commits: Option<DiscardVec<Object<records::RepositoryCommit>>>,
+    #[serde(rename = "repositoryPipelines", default, deserialize_with = "optional")]
+    repository_pipelines: Option<DiscardVec<Object<records::RepositoryPipeline>>>,
+    #[serde(rename = "timeEntries", default, deserialize_with = "optional")]
+    time_entries: Option<DiscardVec<Object<OpenProjectTimeEntry>>>,
+    pub watchers: Option<OpenProjectWatchers>,
     #[serde(default, deserialize_with = "super::validation::optional")]
     pub activities: Option<
         DiscardVec<Object<NativeOpenprojectExportEmbeddedElementsItemFixedEmbeddedActivitiesItem>>,
@@ -2136,14 +2318,185 @@ fn optional_openproject_embedded<'de, D: serde::Deserializer<'de>>(
 ) -> Result<Option<NativeOpenprojectExportEmbeddedElementsItemFixedEmbedded>, D::Error> {
     let embedded: NativeOpenprojectExportEmbeddedElementsItemFixedEmbedded =
         super::validation::object(d)?;
-    if embedded.activities.is_none() && embedded.relations.is_none() {
-        return Err(serde::de::Error::custom("expected activities or relations"));
+    if embedded.activities.is_none()
+        && embedded.relations.is_none()
+        && embedded.watchers.is_none()
+        && embedded.time_entries.is_none()
+        && embedded.revisions.is_none()
+        && embedded.file_links.is_none()
+        && embedded.activity_emoji_reactions.is_none()
+        && embedded.custom_actions.is_none()
+        && embedded.repository_issues.is_none()
+        && embedded.repository_merge_requests.is_none()
+        && embedded.repository_branches.is_none()
+        && embedded.repository_commits.is_none()
+        && embedded.repository_pipelines.is_none()
+    {
+        return Err(serde::de::Error::custom(
+            "expected embedded OpenProject records",
+        ));
     }
     Ok(Some(embedded))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixed {
+    #[serde(rename = "storyPoints")]
+    story_points: Option<u64>,
+    #[serde(rename = "date")]
+    date: Option<String>,
+    #[serde(rename = "duration")]
+    duration: Option<String>,
+    #[serde(rename = "estimatedTime")]
+    estimated_time: Option<String>,
+    #[serde(rename = "remainingTime")]
+    remaining_time: Option<String>,
+    #[serde(rename = "derivedEstimatedTime")]
+    derived_estimated_time: Option<String>,
+    #[serde(rename = "derivedRemainingTime")]
+    derived_remaining_time: Option<String>,
+    #[serde(rename = "allocatedTime")]
+    allocated_time: Option<String>,
+    #[serde(rename = "derivedStartDate")]
+    derived_start_date: Option<String>,
+    #[serde(rename = "derivedDueDate")]
+    derived_due_date: Option<String>,
+    #[serde(rename = "displayId")]
+    display_id: Option<String>,
+    #[serde(rename = "parentDisplayId")]
+    parent_display_id: Option<String>,
+    #[serde(rename = "originSource")]
+    origin_source: Option<String>,
+    #[serde(rename = "originId")]
+    origin_id: Option<String>,
+    #[serde(rename = "originHost")]
+    origin_host: Option<String>,
+    #[serde(rename = "originUrl")]
+    origin_url: Option<String>,
+    #[serde(rename = "statusMetadata")]
+    status_metadata: Option<String>,
+    #[serde(rename = "overallCosts")]
+    overall_costs: Option<String>,
+    #[serde(rename = "laborCosts")]
+    labor_costs: Option<String>,
+    #[serde(rename = "materialCosts")]
+    material_costs: Option<String>,
+    #[serde(rename = "categoryReferences")]
+    category_references: Option<String>,
+    #[serde(rename = "labelReferences")]
+    label_references: Option<String>,
+    #[serde(rename = "targetVersionReferences")]
+    target_version_references: Option<String>,
+    #[serde(rename = "observedVersionReferences")]
+    observed_version_references: Option<String>,
+    #[serde(rename = "costSummaryRecords")]
+    cost_summary_records: Option<String>,
+    #[serde(rename = "meetingAgendaRecords")]
+    meeting_agenda_records: Option<String>,
+    #[serde(rename = "relationRecords")]
+    relation_records: Option<String>,
+    #[serde(rename = "customFieldObjects")]
+    custom_field_objects: Option<String>,
+    #[serde(rename = "wekanSourceWorkPackage")]
+    wekan_source_work_package: Option<String>,
+    #[serde(rename = "wekanSourceSchema")]
+    wekan_source_schema: Option<String>,
+    #[serde(rename = "wekanSourceRelations")]
+    wekan_source_relations: Option<String>,
+    #[serde(rename = "wekanSourceActivities")]
+    wekan_source_activities: Option<String>,
+    #[serde(rename = "wekanSourceWatchers")]
+    wekan_source_watchers: Option<String>,
+    #[serde(rename = "wekanSourceTimeEntries")]
+    wekan_source_time_entries: Option<String>,
+    #[serde(rename = "wekanSourceAttachments")]
+    wekan_source_attachments: Option<String>,
+    #[serde(rename = "wekanSourceAvailableWatchers")]
+    wekan_source_available_watchers: Option<String>,
+    #[serde(rename = "wekanSourceAvailableRelationCandidates")]
+    wekan_source_available_relation_candidates: Option<String>,
+    #[serde(rename = "wekanSourceCostsByType")]
+    wekan_source_costs_by_type: Option<String>,
+    #[serde(rename = "wekanSourceFileLinks")]
+    wekan_source_file_links: Option<String>,
+    #[serde(rename = "wekanSourceRevisions")]
+    wekan_source_revisions: Option<String>,
+    #[serde(rename = "wekanSourceMarkdown")]
+    wekan_source_markdown: Option<String>,
+    #[serde(rename = "wekanSourceBudget")]
+    wekan_source_budget: Option<String>,
+    #[serde(rename = "wekanSourceProjectPhase")]
+    wekan_source_project_phase: Option<String>,
+    #[serde(rename = "wekanSourceProjectPhaseDefinition")]
+    wekan_source_project_phase_definition: Option<String>,
+    #[serde(rename = "wekanSourceWorkspace")]
+    wekan_source_workspace: Option<String>,
+    #[serde(rename = "wekanSourceAuthor")]
+    wekan_source_author: Option<String>,
+    #[serde(rename = "wekanSourceReporter")]
+    wekan_source_reporter: Option<String>,
+    #[serde(rename = "wekanSourceType")]
+    wekan_source_type: Option<String>,
+    #[serde(rename = "wekanSourceStatus")]
+    wekan_source_status: Option<String>,
+    #[serde(rename = "wekanSourcePriority")]
+    wekan_source_priority: Option<String>,
+    #[serde(rename = "scheduleManually")]
+    schedule_manually: Option<bool>,
+    #[serde(rename = "ignoreNonWorkingDays")]
+    ignore_non_working_days: Option<bool>,
+    #[serde(rename = "readonly")]
+    readonly: Option<bool>,
+    #[serde(rename = "hasProjectAttributes")]
+    has_project_attributes: Option<bool>,
+    #[serde(rename = "lockVersion")]
+    lock_version: Option<u64>,
+    #[serde(rename = "percentageDone")]
+    percentage_done: Option<u64>,
+    #[serde(rename = "derivedPercentageDone")]
+    derived_percentage_done: Option<u64>,
+    #[serde(rename = "wekanSourceBacklogPosition")]
+    wekan_source_backlog_position: Option<Number>,
+    #[serde(
+        rename = "wekanRecurrence",
+        default,
+        deserialize_with = "optional_enum"
+    )]
+    pub wekan_recurrence: Option<PortableRecurrence>,
+    #[serde(rename = "wekanSourceParent")]
+    pub wekan_source_parent: Option<String>,
+    #[serde(rename = "wekanSwimlane")]
+    pub wekan_swimlane: Option<String>,
+    #[serde(rename = "wekanDueComplete")]
+    pub wekan_due_complete: Option<bool>,
+    #[serde(rename = "wekanChecklists")]
+    pub wekan_checklists: Option<Vec<PortableChecklist>>,
+    #[serde(rename = "wekanAttachments")]
+    pub wekan_attachments: Option<Vec<PortableAttachment>>,
+    #[serde(rename = "wekanCardColor")]
+    pub wekan_card_color: Option<String>,
+    #[serde(rename = "wekanCardKind")]
+    pub wekan_card_kind: Option<String>,
+    #[serde(rename = "wekanBlocked")]
+    pub wekan_blocked: Option<bool>,
+    #[serde(rename = "wekanBlockedReason")]
+    pub wekan_blocked_reason: Option<String>,
+    #[serde(rename = "wekanListName")]
+    pub wekan_list_name: Option<String>,
+    #[serde(rename = "wekanSplitDone")]
+    pub wekan_split_done: Option<bool>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: Option<String>,
+    #[serde(rename = "wekanReceivedAt")]
+    pub wekan_received_at: Option<String>,
+    #[serde(rename = "wekanEndAt")]
+    pub wekan_end_at: Option<String>,
+    #[serde(rename = "wekanReminderAt")]
+    pub wekan_reminder_at: Option<String>,
+    #[serde(rename = "wekanLabels")]
+    pub wekan_labels: Option<Vec<String>>,
+    #[serde(rename = "wekanLabelColors")]
+    pub wekan_label_colors: Option<Vec<PortableColor>>,
     #[serde(
         rename = "spentTime",
         default,
@@ -2163,7 +2516,7 @@ pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixed {
     )]
     pub created_at: Option<String>,
     #[serde(rename = "_links")]
-    pub _links: NativeOpenprojectExportEmbeddedElementsItemFixedLinks,
+    pub _links: super::dynamic_fields::OpenProjectLinks,
     #[serde(
         rename = "_embedded",
         default,
@@ -2182,16 +2535,13 @@ pub(super) struct NativeOpenprojectExportEmbeddedElementsItemFixed {
         deserialize_with = "super::validation::optional"
     )]
     pub start_date: Option<String>,
-    #[serde(
-        rename = "position",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
     pub position: Option<Number>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbeddedSchemasItemEntity {
+    #[serde(default, deserialize_with = "optional")]
+    r#type: Option<String>,
     #[serde(rename = "name")]
     pub name: String,
 }
@@ -2204,6 +2554,8 @@ pub(super) struct NativeOpenprojectExportEmbeddedVersionsItemDescription {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbeddedVersionsItem {
+    #[serde(default, deserialize_with = "optional_enum")]
+    sharing: Option<super::scrum_transfer::VersionSharing>,
     #[serde(rename = "_type")]
     pub _type: String,
     #[serde(rename = "id")]
@@ -2284,6 +2636,10 @@ pub(super) struct NativeOpenprojectExportEmbeddedSprintsItem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExportEmbedded {
+    #[serde(rename = "customFieldCatalogs", default, deserialize_with = "optional")]
+    catalogs: Option<BTreeMap<OpenProjectFieldName, DiscardVec<OpenProjectCatalogItem>>>,
+    #[serde(rename = "customFieldItems", default, deserialize_with = "optional")]
+    items: Option<DiscardVec<Object<OpenProjectHierarchyItem>>>,
     #[serde(rename = "elements")]
     pub elements: Vec<super::dynamic_fields::NativeOpenprojectExportEmbeddedElementsItem>,
     #[serde(
@@ -2291,7 +2647,14 @@ pub(super) struct NativeOpenprojectExportEmbedded {
         default,
         deserialize_with = "super::validation::optional"
     )]
-    pub schemas: Option<Vec<BTreeMap<String, NativeOpenprojectExportEmbeddedSchemasItemEntity>>>,
+    pub schemas: Option<
+        Vec<
+            BTreeMap<
+                OpenProjectFieldName,
+                Object<NativeOpenprojectExportEmbeddedSchemasItemEntity>,
+            >,
+        >,
+    >,
     #[serde(
         rename = "versions",
         default,
@@ -2308,6 +2671,51 @@ pub(super) struct NativeOpenprojectExportEmbedded {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeOpenprojectExport {
+    #[serde(default, deserialize_with = "optional")]
+    description: Option<Object<NativeOpenprojectExportEmbeddedVersionsItemDescription>>,
+    #[serde(rename = "wekanAnnouncement", default, deserialize_with = "optional")]
+    announcement: Option<Object<PortableAnnouncement>>,
+    #[serde(
+        rename = "wekanListFlow",
+        default,
+        deserialize_with = "super::validation::optional"
+    )]
+    pub wekan_list_flow: Option<DiscardVec<Object<PortableListFlow>>>,
+    #[serde(
+        rename = "wekanDropdownCatalogs",
+        default,
+        deserialize_with = "super::validation::optional"
+    )]
+    pub wekan_dropdown_catalogs:
+        Option<DiscardVec<Object<PortableDropdownCatalog<OpenProjectChoice>>>>,
+    #[serde(rename = "wekanListLimits")]
+    pub wekan_list_limits: Option<Vec<PortableListLimit>>,
+    #[serde(rename = "wekanBoardTheme")]
+    pub wekan_board_theme: Option<PortableTheme>,
+    #[serde(rename = "wekanLists")]
+    pub wekan_lists: Option<Vec<String>>,
+    #[serde(rename = "wekanSwimlanes")]
+    pub wekan_swimlanes: Option<Vec<String>>,
+    #[serde(rename = "wekanAllowsListPolicies")]
+    pub wekan_allows_list_policies: Option<bool>,
+    #[serde(rename = "wekanAllowsSplitLists")]
+    pub wekan_allows_split_lists: Option<bool>,
+    #[serde(rename = "wekanLabelColors")]
+    pub wekan_label_colors: Option<Vec<PortableColor>>,
+    #[serde(rename = "wekanListColors")]
+    pub wekan_list_colors: Option<Vec<PortableListColor>>,
+    #[serde(rename = "wekanSwimlaneColors")]
+    pub wekan_swimlane_colors: Option<Vec<PortableListColor>>,
+    #[serde(rename = "wekanCustomFieldDefinitions")]
+    pub wekan_custom_field_definitions: Option<Vec<PortableCustomField>>,
+    #[serde(rename = "wekanCommitmentList")]
+    pub wekan_commitment_list: Option<String>,
+    #[serde(rename = "wekanPersonWipLimit")]
+    pub wekan_person_wip_limit: Option<Number>,
+    #[serde(rename = "_links")]
+    pub _links: Option<OpenProjectBoardLinks>,
+    #[serde(rename = "wekanBoardLabels")]
+    pub wekan_board_labels: Option<Vec<PortableColor>>,
     #[serde(rename = "_embedded")]
     pub _embedded: NativeOpenprojectExportEmbedded,
 }
@@ -2444,6 +2852,7 @@ pub(super) struct NativeGitlabExportItemMilestone {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeGitlabExportItem {
+    pub id: Option<u64>,
     #[serde(default, deserialize_with = "super::validation::optional")]
     pub time_stats: Option<GitlabTimeStats>,
     #[serde(rename = "title")]
@@ -2594,6 +3003,17 @@ pub(super) struct NativeTrelloExport {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExportBoard {
+    #[serde(default, deserialize_with = "optional")]
+    description: Option<String>,
+    #[serde(
+        rename = "projectIdentity",
+        default,
+        deserialize_with = "crate::client::decoding::present_object"
+    )]
+    pub project_identity: Option<Box<JiraProjectIdentity>>,
+    pub labels: Option<Vec<String>>,
+    #[serde(rename = "projectCategory")]
+    pub project_category: Option<crate::client::metadata::JiraProjectCategory>,
     #[serde(rename = "name")]
     pub name: String,
 }
@@ -2616,16 +3036,30 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixedStatus {
     pub status_category: Option<NativeJiraExportIssuesItemFieldsFixedStatusStatusCategory>,
 }
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct NativeJiraExportIssuesItemFieldsFixedTimetracking {
-    #[serde(rename = "timeSpentSeconds")]
-    pub time_spent_seconds: Number,
-    #[serde(
-        rename = "originalEstimateSeconds",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub original_estimate_seconds: Option<Number>,
+    #[serde(default, deserialize_with = "optional")]
+    time_spent_seconds: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    original_estimate_seconds: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    remaining_estimate_seconds: Option<u64>,
+}
+
+// jiraTimeTrackingExport filters spent time by dates and estimates by custom fields.
+fn jira_time_tracking<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<NativeJiraExportIssuesItemFieldsFixedTimetracking>, D::Error> {
+    let tracking: NativeJiraExportIssuesItemFieldsFixedTimetracking = super::validation::object(d)?;
+    if tracking.time_spent_seconds.is_none()
+        && tracking.original_estimate_seconds.is_none()
+        && tracking.remaining_estimate_seconds.is_none()
+    {
+        return Err(serde::de::Error::custom(
+            "expected at least one Jira time counter",
+        ));
+    }
+    Ok(Some(tracking))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2663,22 +3097,23 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixedSubtasksItem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExportIssuesItemFieldsFixedCommentCommentsItemAuthor {
-    #[serde(
-        rename = "name",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
-    pub name: Option<String>,
+    pub name: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExportIssuesItemFieldsFixedCommentCommentsItem {
+    #[serde(rename = "wekanReactions", default, deserialize_with = "optional")]
+    reactions: Option<DiscardVec<Object<CommentReaction>>>,
+    #[serde(rename = "wekanCommentId")]
+    pub wekan_comment_id: Option<String>,
+    #[serde(rename = "wekanParentId")]
+    pub wekan_parent_id: Option<String>,
     #[serde(rename = "body")]
     pub body: String,
-    #[serde(rename = "author", deserialize_with = "super::validation::object")]
-    pub author: NativeJiraExportIssuesItemFieldsFixedCommentCommentsItemAuthor,
-    #[serde(rename = "created")]
-    pub created: String,
+    #[serde(default, deserialize_with = "super::validation::optional_object")]
+    pub author: Option<NativeJiraExportIssuesItemFieldsFixedCommentCommentsItemAuthor>,
+    #[serde(default, deserialize_with = "optional")]
+    pub created: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2694,17 +3129,40 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixedIssuetype {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NativeJiraExportIssuesItemFieldsFixedFixVersionsItem {
-    #[serde(rename = "id")]
-    pub id: String,
-    #[serde(rename = "name")]
-    pub name: String,
-    #[serde(rename = "released")]
-    pub released: bool,
-    #[serde(rename = "releaseDate")]
-    pub release_date: String,
-    #[serde(rename = "description")]
-    pub description: String,
+struct JiraVersion {
+    id: String,
+    name: String,
+    released: bool,
+    #[serde(default, deserialize_with = "optional")]
+    archived: Option<bool>,
+    #[serde(rename = "startDate", default, deserialize_with = "optional")]
+    start_date: Option<String>,
+    #[serde(rename = "releaseDate", default, deserialize_with = "optional")]
+    release_date: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    description: Option<String>,
+    #[serde(rename = "wekanRelease", default, deserialize_with = "optional")]
+    wekan_release: Option<Object<JiraLocalRelease>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum JiraFixVersion {
+    Release(Object<JiraVersion>),
+    Label(Object<PortableProject>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraLocalRelease {
+    record_id: String,
+    state: String,
+    #[serde(default, deserialize_with = "optional")]
+    planned_start: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    planned_end: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    released_at: Option<Date>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2722,6 +3180,7 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixedParent {
 pub(super) enum JiraLinkName {
     Blocks,
     Duplicate,
+    Fixes,
     Relates,
 }
 #[derive(Deserialize)]
@@ -2745,7 +3204,11 @@ impl<'de> Deserialize<'de> for JiraIssueLink {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let link: JiraIssueLinkFields = super::validation::object(d)?;
         match (link.inward_issue, link.outward_issue, link.link_type.name) {
-            (Some(_), None, JiraLinkName::Blocks | JiraLinkName::Duplicate)
+            (
+                Some(_),
+                None,
+                JiraLinkName::Blocks | JiraLinkName::Duplicate | JiraLinkName::Fixes,
+            )
             | (None, Some(_), _) => Ok(Self),
             (Some(_), None, JiraLinkName::Relates) => {
                 Err(serde::de::Error::custom("expected an outward Relates link"))
@@ -2756,9 +3219,147 @@ impl<'de> Deserialize<'de> for JiraIssueLink {
         }
     }
 }
+// externalExportFormatters.js wraps stored changes and authors in Jira objects.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraChangelog {
+    histories: DiscardVec<Object<JiraHistory>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraHistory {
+    id: String,
+    #[serde(default, deserialize_with = "optional")]
+    created: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    author: Option<Object<NativeJiraExportIssuesItemFieldsFixedReporter>>,
+    items: DiscardVec<Object<JiraIssueChange>>,
+}
+
+// The portable component includes the label name, and excludes Wekan user IDs.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraExportComponent {
+    name: String,
+    #[serde(default, deserialize_with = "optional")]
+    id: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    description: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    lead_display_name: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    assignee_display_name: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    real_assignee_display_name: Option<String>,
+    #[serde(default, deserialize_with = "optional_enum")]
+    assignee_type: Option<JiraComponentAssigneeType>,
+    #[serde(default, deserialize_with = "optional_enum")]
+    real_assignee_type: Option<JiraComponentAssigneeType>,
+    #[serde(default, deserialize_with = "optional")]
+    is_assignee_type_valid: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraCatalogReference {
+    name: String,
+    #[serde(default, deserialize_with = "optional")]
+    id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraWorklog {
+    start_at: u64,
+    total: u64,
+    max_results: u64,
+    worklogs: DiscardVec<Object<JiraWorklogEntry>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraWorklogEntry {
+    started: String,
+    time_spent_seconds: std::num::NonZeroU64,
+    #[serde(default, deserialize_with = "optional")]
+    comment: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    author: Option<Object<NativeJiraExportIssuesItemFieldsFixedAssignee>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraVotes {
+    votes: u64,
+    #[serde(default, deserialize_with = "optional")]
+    voters: Option<DiscardVec<Object<NativeJiraExportIssuesItemFieldsFixedAssignee>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraWatches {
+    watch_count: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraProgress {
+    #[serde(default, deserialize_with = "optional")]
+    progress: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    total: Option<u64>,
+    #[serde(default, deserialize_with = "progress_percent")]
+    percent: Option<u8>,
+}
+
+fn progress_percent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    let value = u8::deserialize(d)?;
+    if value > 100 {
+        return Err(serde::de::Error::custom(
+            "Jira progress exceeds 100 percent",
+        ));
+    }
+    Ok(Some(value))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExportIssuesItemFieldsFixed {
+    #[serde(default, deserialize_with = "optional")]
+    priority: Option<Object<JiraCatalogReference>>,
+    #[serde(default, deserialize_with = "optional")]
+    components: Option<DiscardVec<Object<JiraCatalogReference>>>,
+    #[serde(default, deserialize_with = "optional")]
+    creator: Option<Object<NativeJiraExportIssuesItemFieldsFixedReporter>>,
+    #[serde(default, deserialize_with = "optional")]
+    resolution: Option<Object<NativeJiraExportIssuesItemFieldsFixedAssignee>>,
+    #[serde(default, deserialize_with = "optional")]
+    votes: Option<Object<JiraVotes>>,
+    #[serde(default, deserialize_with = "optional")]
+    watches: Option<Object<JiraWatches>>,
+    #[serde(default, deserialize_with = "optional")]
+    worklog: Option<Object<JiraWorklog>>,
+    #[serde(default, deserialize_with = "optional")]
+    progress: Option<Object<JiraProgress>>,
+    #[serde(default, deserialize_with = "optional")]
+    aggregateprogress: Option<Object<JiraProgress>>,
+    #[serde(default, deserialize_with = "optional")]
+    aggregatetimeoriginalestimate: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    aggregatetimeestimate: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    aggregatetimespent: Option<u64>,
+    #[serde(default, deserialize_with = "optional")]
+    statuscategorychangedate: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    versions: Option<DiscardVec<Object<JiraCatalogReference>>>,
+    #[serde(rename = "updated")]
+    pub updated: Option<String>,
+    #[serde(rename = "resolutiondate")]
+    pub resolutiondate: Option<String>,
+    #[serde(rename = "environment")]
+    pub environment: Option<String>,
     #[serde(default, deserialize_with = "super::validation::optional")]
     pub issuelinks: Option<DiscardVec<JiraIssueLink>>,
     #[serde(rename = "summary")]
@@ -2773,11 +3374,7 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixed {
     pub status: NativeJiraExportIssuesItemFieldsFixedStatus,
     #[serde(rename = "labels")]
     pub labels: Vec<String>,
-    #[serde(
-        rename = "timetracking",
-        default,
-        deserialize_with = "super::validation::optional"
-    )]
+    #[serde(default, deserialize_with = "jira_time_tracking")]
     pub timetracking: Option<NativeJiraExportIssuesItemFieldsFixedTimetracking>,
     #[serde(
         rename = "created",
@@ -2814,7 +3411,7 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixed {
         default,
         deserialize_with = "super::validation::optional"
     )]
-    pub fix_versions: Option<Vec<NativeJiraExportIssuesItemFieldsFixedFixVersionsItem>>,
+    fix_versions: Option<DiscardVec<JiraFixVersion>>,
     #[serde(
         rename = "duedate",
         default,
@@ -2836,7 +3433,58 @@ pub(super) struct NativeJiraExportIssuesItemFieldsFixed {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct JiraExportRemoteLink {
+    pub object: Object<JiraExportLinkObject>,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub relationship: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct JiraExportLinkObject {
+    pub url: String,
+    pub title: String,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub summary: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExportIssuesItem {
+    #[serde(default, deserialize_with = "optional")]
+    watchers: Option<Object<JiraWatchers>>,
+    #[serde(rename = "wekanPastSprints", default, deserialize_with = "optional")]
+    past_sprints: Option<DiscardVec<Object<JiraSprint>>>,
+    #[serde(default, deserialize_with = "optional")]
+    changelog: Option<Object<JiraChangelog>>,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub remotelinks: Option<DiscardVec<Object<JiraExportRemoteLink>>>,
+    #[serde(rename = "wekanSwimlane")]
+    pub wekan_swimlane: Option<String>,
+    #[serde(rename = "wekanDueComplete")]
+    pub wekan_due_complete: Option<bool>,
+    #[serde(rename = "wekanChecklists")]
+    pub wekan_checklists: Option<Vec<PortableChecklist>>,
+    #[serde(rename = "wekanAttachments")]
+    pub wekan_attachments: Option<Vec<PortableAttachment>>,
+    #[serde(rename = "wekanCardColor")]
+    pub wekan_card_color: Option<String>,
+    #[serde(rename = "wekanCardKind")]
+    pub wekan_card_kind: Option<String>,
+    #[serde(rename = "wekanBlocked")]
+    pub wekan_blocked: Option<bool>,
+    #[serde(rename = "wekanBlockedReason")]
+    pub wekan_blocked_reason: Option<String>,
+    #[serde(rename = "wekanListName")]
+    pub wekan_list_name: Option<String>,
+    #[serde(rename = "wekanSplitDone")]
+    pub wekan_split_done: Option<bool>,
+    #[serde(
+        rename = "wekanCardDates",
+        default,
+        deserialize_with = "super::validation::optional_object"
+    )]
+    pub wekan_card_dates: Option<PortableDates>,
+    #[serde(rename = "wekanArchived")]
+    pub wekan_archived: Option<bool>,
     #[serde(rename = "key")]
     pub key: String,
     #[serde(rename = "fields")]
@@ -2852,13 +3500,179 @@ pub(super) struct NativeJiraExportWekanScrumMapping {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NativeJiraExportSchemaEntity {
-    #[serde(rename = "type")]
-    pub r#type: String,
+struct JiraFieldSchema {
+    r#type: String,
+    #[serde(default, deserialize_with = "optional")]
+    items: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    custom: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraSprintSchema {
+    #[serde(deserialize_with = "string_enum")]
+    custom: JiraSprintPlugin,
+}
+
+#[derive(Deserialize)]
+enum JiraSprintPlugin {
+    #[serde(rename = "com.pyxis.greenhopper.jira:gh-sprint")]
+    Sprint,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NativeJiraExportSchemaEntity {
+    Field(Object<JiraFieldSchema>),
+    Sprint(Object<JiraSprintSchema>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraWatchers {
+    watchers: DiscardVec<Object<NativeJiraExportIssuesItemFieldsFixedAssignee>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct JiraSprint {
+    id: String,
+    name: String,
+    goal: String,
+    state: String,
+    #[serde(default, deserialize_with = "optional")]
+    start_date: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    activated_date: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    end_date: Option<Date>,
+    #[serde(default, deserialize_with = "optional")]
+    complete_date: Option<Date>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraSprintSnapshot {
+    id: String,
+    #[serde(default, deserialize_with = "optional")]
+    metadata_only: Option<bool>,
+    #[serde(default, deserialize_with = "optional")]
+    start_snapshot: Option<Object<super::scrum_transfer::Snapshot>>,
+    #[serde(default, deserialize_with = "optional")]
+    close_snapshot: Option<Object<super::scrum_transfer::Snapshot>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct JiraLocalSprint {
+    id: String,
+    record_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenProjectActivityDetail {
+    format: String,
+    raw: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CommentReaction {
+    emoji: String,
+    authors: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct PortableAnnouncement {
+    enabled: bool,
+    body: String,
+    #[serde(default, deserialize_with = "optional")]
+    updated_at: Option<Date>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeJiraExport {
+    #[serde(rename = "wekanAnnouncement", default, deserialize_with = "optional")]
+    announcement: Option<Object<PortableAnnouncement>>,
+    #[serde(rename = "jiraProjectVersions", default, deserialize_with = "optional")]
+    versions: Option<DiscardVec<Object<JiraVersion>>>,
+    #[serde(rename = "jiraProjectSprints", default, deserialize_with = "optional")]
+    sprints: Option<DiscardVec<Object<JiraSprint>>>,
+    #[serde(
+        rename = "wekanSprintSnapshots",
+        default,
+        deserialize_with = "optional"
+    )]
+    snapshots: Option<DiscardVec<Object<JiraSprintSnapshot>>>,
+    #[serde(rename = "wekanLocalSprintIds", default, deserialize_with = "optional")]
+    local_sprints: Option<DiscardVec<Object<JiraLocalSprint>>>,
+    #[serde(
+        rename = "wekanSprintSnapshotLists",
+        default,
+        deserialize_with = "optional"
+    )]
+    snapshot_lists: Option<Vec<String>>,
+    #[serde(
+        rename = "wekanArchivedSprintSnapshotLists",
+        default,
+        deserialize_with = "optional"
+    )]
+    archived_snapshot_lists: Option<Vec<String>>,
+    #[serde(
+        rename = "jiraProjectComponents",
+        default,
+        deserialize_with = "optional"
+    )]
+    jira_project_components: Option<DiscardVec<Object<JiraExportComponent>>>,
+    #[serde(
+        rename = "jiraProjectStatuses",
+        default,
+        deserialize_with = "super::validation::optional"
+    )]
+    pub jira_project_statuses: Option<DiscardVec<Object<JiraProjectStatus>>>,
+    #[serde(
+        rename = "wekanListFlow",
+        default,
+        deserialize_with = "super::validation::optional"
+    )]
+    pub wekan_list_flow: Option<DiscardVec<Object<PortableListFlow>>>,
+    #[serde(
+        rename = "wekanDropdownCatalogs",
+        default,
+        deserialize_with = "super::validation::optional"
+    )]
+    pub wekan_dropdown_catalogs: Option<DiscardVec<Object<PortableDropdownCatalog<String>>>>,
+    #[serde(rename = "wekanListLimits")]
+    pub wekan_list_limits: Option<Vec<PortableListLimit>>,
+    #[serde(rename = "wekanBoardTheme")]
+    pub wekan_board_theme: Option<PortableTheme>,
+    #[serde(rename = "wekanLists")]
+    pub wekan_lists: Option<Vec<String>>,
+    #[serde(rename = "wekanSwimlanes")]
+    pub wekan_swimlanes: Option<Vec<String>>,
+    #[serde(rename = "wekanAllowsListPolicies")]
+    pub wekan_allows_list_policies: Option<bool>,
+    #[serde(rename = "wekanAllowsSplitLists")]
+    pub wekan_allows_split_lists: Option<bool>,
+    #[serde(rename = "wekanLabelColors")]
+    pub wekan_label_colors: Option<Vec<PortableColor>>,
+    #[serde(rename = "wekanListColors")]
+    pub wekan_list_colors: Option<Vec<PortableListColor>>,
+    #[serde(rename = "wekanSwimlaneColors")]
+    pub wekan_swimlane_colors: Option<Vec<PortableListColor>>,
+    #[serde(rename = "wekanCustomFieldDefinitions")]
+    pub wekan_custom_field_definitions: Option<Vec<PortableCustomField>>,
+    #[serde(rename = "wekanCommitmentList")]
+    pub wekan_commitment_list: Option<String>,
+    #[serde(rename = "wekanPersonWipLimit")]
+    pub wekan_person_wip_limit: Option<Number>,
+    #[serde(rename = "wekanListCategories")]
+    pub wekan_list_categories: Option<Vec<PortableCategory>>,
+    #[serde(rename = "wekanTextFormat")]
+    pub wekan_text_format: Option<String>,
     #[serde(rename = "board")]
     pub board: NativeJiraExportBoard,
     #[serde(rename = "issues")]
@@ -2874,7 +3688,7 @@ pub(super) struct NativeJiraExport {
         default,
         deserialize_with = "super::validation::optional"
     )]
-    pub schema: Option<BTreeMap<String, NativeJiraExportSchemaEntity>>,
+    schema: Option<BTreeMap<String, NativeJiraExportSchemaEntity>>,
     #[serde(
         rename = "names",
         default,
@@ -2885,6 +3699,8 @@ pub(super) struct NativeJiraExport {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeAsanaExportDataItemMembershipsItemSection {
+    #[serde(rename = "gid")]
+    pub gid: Option<String>,
     #[serde(rename = "name")]
     pub name: String,
 }
@@ -3041,6 +3857,8 @@ pub(super) struct NativeAsanaExportDataItem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NativeAsanaExport {
+    #[serde(rename = "project")]
+    pub project: Option<PortableProject>,
     #[serde(rename = "data")]
     pub data: Vec<NativeAsanaExportDataItem>,
 }
@@ -3662,4 +4480,185 @@ pub(super) struct SuperproductivityRepeatConfig {
     thursday: bool,
     friday: bool,
     saturday: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableTheme {
+    pub color: String,
+    pub custom_colors: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableColor {
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableListColor {
+    pub title: String,
+    pub color: Option<String>,
+    pub cards_use_list_color: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableCategory {
+    pub title: String,
+    pub category: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableAttachment {
+    pub name: String,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub file: Option<super::validation::Base64>,
+    #[serde(rename = "type")]
+    pub media_type: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableChecklist {
+    pub title: String,
+    pub items: Vec<PortableItem>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableItem {
+    pub title: String,
+    pub done: bool,
+    pub due: Option<String>,
+    pub assignee: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableDates {
+    pub start_at: Option<String>,
+    pub end_at: Option<String>,
+    pub received_at: Option<String>,
+    pub reminder_at: Option<String>,
+    #[serde(default, deserialize_with = "optional_enum")]
+    pub recurrence: Option<PortableRecurrence>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum PortableRecurrence {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+// A flow record is emitted only when a policy or an explicit split flag exists.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum PortableListFlow {
+    Policy {
+        title: String,
+        policy: String,
+    },
+    Split {
+        title: String,
+        split: bool,
+        #[serde(default, deserialize_with = "super::validation::optional")]
+        policy: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PortableDropdownCatalog<T> {
+    pub name: String,
+    #[serde(rename = "type", deserialize_with = "string_enum")]
+    pub field_type: DropdownType,
+    pub options: DiscardVec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum DropdownType {
+    Dropdown,
+    DropdownMultiSelect,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum OpenProjectChoice {
+    Name(String),
+    Linked(Object<OpenProjectLinkedChoice>),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OpenProjectLinkedChoice {
+    pub title: String,
+    pub href: String,
+    pub weight: Option<String>,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub parent: Option<String>,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub label: Option<String>,
+    #[serde(default, deserialize_with = "super::validation::optional")]
+    pub short: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct OpenProjectBoardLinks {
+    #[serde(rename = "self")]
+    pub board: NativeOpenprojectExportEmbeddedElementsItemFixedLinksStatus,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableProject {
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PortableCustomField {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub field_type: String,
+    pub jira_source_field_name: Option<String>,
+    pub jira_field_type: Option<String>,
+    pub currency_code: Option<String>,
+    pub show_on_card: Option<bool>,
+    pub automatically_on_card: Option<bool>,
+    pub always_on_card: Option<bool>,
+    pub show_label_on_mini_card: Option<bool>,
+    pub show_sum_at_top_of_list: Option<bool>,
+    pub sort: Option<Number>,
+    pub card_kinds: Option<Vec<String>>,
+    pub stringtemplate_format: Option<String>,
+    pub stringtemplate_separator: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OpenProjectWatchers {
+    pub elements: Vec<OpenProjectWatcher>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OpenProjectWatcher {
+    pub login: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PortableListLimit {
+    pub title: String,
+    pub value: std::num::NonZeroU64,
+    pub enabled: bool,
+    pub soft: bool,
 }

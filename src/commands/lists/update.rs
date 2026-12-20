@@ -20,16 +20,19 @@ use super::{non_empty, trimmed_non_empty};
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Example:\n  wekan list update list-id --board board-id --title \"Plan next release\""
+    after_help = "Example:\n  wekan list update list-id --board board-id --revision 123 --title \"Plan next release\""
 )]
 #[command(next_help_heading = "Fields")]
 #[command(group(
     ArgGroup::new("updates")
         .required(true)
         .multiple(true)
-        .args(["title", "color", "starred", "clear_starred", "wip_limit", "wip_enabled", "wip_soft"])
+        .args(["swimlane_id","clear_swimlane","title", "color", "starred", "clear_starred", "wip_limit", "wip_enabled", "wip_soft"])
 ))]
 pub struct UpdateArgs {
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
@@ -38,7 +41,15 @@ pub struct UpdateArgs {
     #[arg(value_parser = non_empty, help_heading = "Target")]
     pub list_id: String,
 
-    /// New title. Wekan v13.28 truncates values longer than 1000 UTF-16 code units.
+    /// Bind the list to an active swimlane. Cards move only when the binding changes.
+    #[arg(long, value_parser = non_empty, conflicts_with = "clear_swimlane")]
+    pub swimlane_id: Option<String>,
+
+    /// Clear the list binding without moving its cards.
+    #[arg(long)]
+    pub clear_swimlane: bool,
+
+    /// New title. Wekan v13.65 truncates values longer than 1000 UTF-16 code units.
     #[arg(long, value_parser = trimmed_non_empty)]
     pub title: Option<String>,
 
@@ -81,6 +92,11 @@ pub(super) async fn execute(
         soft: args.wip_soft,
     });
     let request = UpdateListRequest {
+        swimlane_id: if args.clear_swimlane {
+            Some(None)
+        } else {
+            args.swimlane_id.map(Some)
+        },
         title: args.title,
         color: args.color,
         starred: if args.clear_starred {
@@ -98,6 +114,7 @@ pub(super) async fn execute(
             &args.board_id,
             &args.list_id,
             &request,
+            &args.revision,
             context.record().token(),
         )
         .await
@@ -128,6 +145,9 @@ pub(super) async fn execute(
 
 fn updated_fields(args: &UpdateArgs) -> Vec<ListUpdatedField> {
     let mut fields = Vec::new();
+    if args.swimlane_id.is_some() || args.clear_swimlane {
+        fields.push(ListUpdatedField::SwimlaneId);
+    }
     if args.title.is_some() {
         fields.push(ListUpdatedField::Title);
     }

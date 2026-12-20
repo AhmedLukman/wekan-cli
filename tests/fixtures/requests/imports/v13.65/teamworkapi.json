@@ -1,0 +1,19 @@
+{
+  "project": {
+    "id": 1,
+    "name": "Catalog board"
+  },
+  "tasklists": [
+    {
+      "id": 2,
+      "name": "Todo"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 101,
+      "name": "Catalog card",
+      "tasklistId": 2
+    }
+  ]
+}

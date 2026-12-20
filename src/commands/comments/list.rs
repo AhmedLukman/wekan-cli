@@ -20,7 +20,10 @@ pub struct ListArgs {
 
     /// Wekan card ID.
     #[arg(long = "card", value_parser = non_empty, help_heading = "Target")]
-    pub card_id: String,
+    pub card_id: Option<String>,
+    /// Board-wide changes since this ISO timestamp (inclusive).
+    #[arg(long, conflicts_with = "card_id")]
+    since: Option<String>,
 }
 
 pub(super) async fn execute(
@@ -30,18 +33,38 @@ pub(super) async fn execute(
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(client_factory, credential_store)?;
     let redactor = Redactor::with_secret(context.record().token());
+    let Some(card_id) = args.card_id else {
+        let comments = context
+            .client()
+            .board_comments(
+                &args.board_id,
+                args.since.as_deref(),
+                context.record().token(),
+            )
+            .await
+            .map_err(|error| map_client_error(error, &redactor, "board comment collection"))?;
+        return Ok(CommandSuccess::BoardComments(
+            crate::command_result::BoardComments {
+                board_id: args.board_id,
+                comments: comments.into_iter().map(Into::into).collect(),
+            },
+        ));
+    };
     let comments = context
         .client()
-        .card_comments(&args.board_id, &args.card_id, context.record().token())
+        .card_comments(&args.board_id, &card_id, context.record().token())
         .await
         .map_err(|error| map_client_error(error, &redactor, "card comment collection"))?;
     Ok(CommandSuccess::CommentCollection(
         CommentCollectionSuccess {
             board_id: args.board_id,
-            card_id: args.card_id,
+            card_id,
             comments: comments
                 .into_iter()
                 .map(|comment| CommentSummary {
+                    created_at: comment.created_at,
+                    modified_at: comment.modified_at,
+                    parent_id: comment.parent_id,
                     comment_id: comment.comment_id,
                     text: comment.text,
                     author_id: comment.author_id,

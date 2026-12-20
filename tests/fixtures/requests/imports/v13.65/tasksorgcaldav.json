@@ -1,0 +1,6 @@
+{
+  "name": "Catalog board",
+  "calendarData": [
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:1\r\nSUMMARY:Catalog card\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+  ]
+}

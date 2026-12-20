@@ -99,10 +99,31 @@ pub enum ImportSource {
     Sandstormwordpress,
     Onenote,
     Teams,
+    Youtrackapi,
+    Focalboardapi,
+    Todoistapi,
+    Azuredevopsapi,
+    Mslistsapi,
+    Linearapi,
+    Clickupapi,
+    Mondayapi,
+    Planeapi,
+    Vikunjaapi,
+    Teamworkapi,
+    Wrikeapi,
+    Redmineapi,
+    Tasksorgcaldav,
+    Plannerapi,
+    Businessmapapi,
+    Notionapi,
+    Meistertaskapi,
+    Fizzyapi,
+    Quireapi,
+    Ticktickapi,
 }
 
 impl ImportSource {
-    pub const ALL: [Self; 85] = [
+    pub const ALL: [Self; 106] = [
         Self::Wekan,
         Self::Trello,
         Self::Csv,
@@ -188,6 +209,27 @@ impl ImportSource {
         Self::Sandstormwordpress,
         Self::Onenote,
         Self::Teams,
+        Self::Youtrackapi,
+        Self::Focalboardapi,
+        Self::Todoistapi,
+        Self::Azuredevopsapi,
+        Self::Mslistsapi,
+        Self::Linearapi,
+        Self::Clickupapi,
+        Self::Mondayapi,
+        Self::Planeapi,
+        Self::Vikunjaapi,
+        Self::Teamworkapi,
+        Self::Wrikeapi,
+        Self::Redmineapi,
+        Self::Tasksorgcaldav,
+        Self::Plannerapi,
+        Self::Businessmapapi,
+        Self::Notionapi,
+        Self::Meistertaskapi,
+        Self::Fizzyapi,
+        Self::Quireapi,
+        Self::Ticktickapi,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
@@ -276,6 +318,27 @@ impl ImportSource {
             Self::Sandstormwordpress => "sandstormwordpress",
             Self::Onenote => "onenote",
             Self::Teams => "teams",
+            Self::Youtrackapi => "youtrackapi",
+            Self::Focalboardapi => "focalboardapi",
+            Self::Todoistapi => "todoistapi",
+            Self::Azuredevopsapi => "azuredevopsapi",
+            Self::Mslistsapi => "mslistsapi",
+            Self::Linearapi => "linearapi",
+            Self::Clickupapi => "clickupapi",
+            Self::Mondayapi => "mondayapi",
+            Self::Planeapi => "planeapi",
+            Self::Vikunjaapi => "vikunjaapi",
+            Self::Teamworkapi => "teamworkapi",
+            Self::Wrikeapi => "wrikeapi",
+            Self::Redmineapi => "redmineapi",
+            Self::Tasksorgcaldav => "tasksorgcaldav",
+            Self::Plannerapi => "plannerapi",
+            Self::Businessmapapi => "businessmapapi",
+            Self::Notionapi => "notionapi",
+            Self::Meistertaskapi => "meistertaskapi",
+            Self::Fizzyapi => "fizzyapi",
+            Self::Quireapi => "quireapi",
+            Self::Ticktickapi => "ticktickapi",
         }
     }
     pub fn is_text(self) -> bool {
@@ -420,7 +483,7 @@ impl BoardImportRequest {
     }
 }
 
-/// Native per-import options from v13.28's importBoard and REST dispatch.
+/// Native per-import options from v13.65's importBoard and REST dispatch.
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardImportOptions {

@@ -1,0 +1,14 @@
+{
+  "businessmapApi": true,
+  "board": {
+    "board_id": 1,
+    "name": "Catalog board"
+  },
+  "tasks": [
+    {
+      "board_id": 1,
+      "card_id": 101,
+      "title": "Catalog card"
+    }
+  ]
+}

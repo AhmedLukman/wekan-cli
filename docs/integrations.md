@@ -1,6 +1,6 @@
 # Board integrations and webhook subscriptions
 
-Integration commands target Wekan v13.28. All require `--board BOARD_ID` and
+Integration commands target Wekan v13.65. All require `--board BOARD_ID` and
 accept `--server URL`, `--profile PROFILE`, `--output human|json`,
 `--allow-insecure-http`, and `--help` (`-h`). Raw output is unsupported.
 
@@ -21,14 +21,14 @@ wekan integration activity remove INTEGRATION_ID --board BOARD_ID --activity all
 wekan integration delete INTEGRATION_ID --board BOARD_ID --yes
 ```
 
-Creation sends only the required URL. Wekan creates an enabled integration of
+Creation requires a URL and accepts `--changed-field` and `--signing-secret-stdin`. Wekan creates an enabled integration of
 type `outgoing-webhooks`, subscribed to `["all"]`, without a title or token.
 Use update to configure those fields. The URL is sent unchanged; Wekan validates
 HTTP/HTTPS and rejects unsafe or unresolvable destinations.
 
 Update accepts any combination of `--enabled true|false`, `--title TEXT`,
 `--url URL`, `--token-stdin` or `--clear-token`, and repeated `--activity VALUE`
-or `--clear-activities`. Omitted fields stay unchanged. An update without field
+or `--clear-activities`, changed field filters and signing options. Omitted fields stay unchanged. An update without field
 flags sends `{}` and receives an acknowledgement. An empty title clears it.
 The integration type is read-only through these REST operations.
 
@@ -84,8 +84,8 @@ identifies the missing resource and preserves Wekan's `Board not found` or
 validation, Wekan responds with HTTP 400 and preserves the existing title and
 enabled state.
 
-Source evidence: pinned [REST routes](https://github.com/wekan/wekan/blob/v13.28/server/models/integrations.js)
-and [integration schema](https://github.com/wekan/wekan/blob/v13.28/models/integrations.js).
+Source evidence: pinned [REST routes](https://github.com/wekan/wekan/blob/v13.65/server/models/integrations.js)
+and [integration schema](https://github.com/wekan/wekan/blob/v13.65/models/integrations.js).
 The isolated lifecycle suite verifies these behaviors against the pinned Compose
 image. Outbound webhook delivery is outside this slice.
 
@@ -125,3 +125,26 @@ Results are typed native receipts; the CLI does not fabricate signatures or
 convert provider payloads.
 
 The Amazon SES/SNS endpoint is intentionally excluded from typed CLI support.
+
+## Change filters and webhook signing
+
+```console
+wekan integration create --board BOARD_ID --url https://hooks.example.com/wekan --changed-field dates --changed-field listId --signing-secret-stdin
+wekan integration update INTEGRATION_ID --board BOARD_ID --changed-field members
+wekan integration update INTEGRATION_ID --board BOARD_ID --clear-changed-fields --clear-signing-secret
+```
+
+Create and update accept repeated `--changed-field` values from `dates`,
+`members`, `customFields` and `listId`. The filter limits subscribed events
+to the selected kinds of changes. An update replaces the full filter.
+`--clear-changed-fields` clears it and conflicts with `--changed-field`.
+Administrators can read `changed_fields`.
+
+Use `--signing-secret-stdin` to read a secret through EOF. The CLI removes
+one trailing newline and rejects empty input. On update, this option conflicts
+with `--token-stdin` and `--clear-signing-secret`. Wekan omits the signing
+secret from reads. Omit the signing options to leave the secret unchanged.
+Wekan trims surrounding whitespace when storing a signing secret. An update
+with only spaces can remove the stored secret even without `--clear-signing-secret`.
+Use a nonblank secret with no surrounding whitespace and configure the receiver
+with that same value. A successful read always excludes the secret.

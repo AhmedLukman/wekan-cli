@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wekan_cli::client::{
     BoardType, BoardWatchLevel, ClientError, CreateCardRequest, CreateCommentRequest,
     CreateListRequest, CreateSwimlaneRequest, UpdateCardRequest, UpdateListRequest,
-    UpdateSwimlaneRequest,
+    UpdateSwimlaneRequest, cards::UpdateCardError,
 };
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -210,7 +210,7 @@ async fn archive_restore_empty_and_malformed_success_is_a_protocol_error() {
 
 pub(super) fn complete_card_response() -> serde_json::Value {
     json!({
-        "_id": "card-1",
+        "revision":"123","_id": "card-1",
         "title": "Todo",
         "archived": false,
         "archivedAt": "2030-01-01T00:00:00Z",
@@ -274,13 +274,13 @@ pub(super) fn complete_card_response() -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn comment_responses_decode_complete_and_compact_v12_57_shapes() {
+async fn comment_responses_decode_complete_and_compact_v13_65_shapes() {
     let server = MockServer::start().await;
     let base = "/api/boards/board-1/cards/card-1/comments";
     Mock::given(method("GET"))
         .and(path(base))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-            "_id": "comment-1",
+            "parentId":"","createdAt":null,"modifiedAt":null,"_id": "comment-1",
             "comment": "Hello",
             "authorId": "user-1"
         }])))
@@ -482,7 +482,7 @@ async fn comment_reads_accept_next_line_text_and_reject_javascript_blank_text() 
         Mock::given(method("GET"))
             .and(path(&base))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-                "_id": "comment-1", "comment": text, "authorId": "user-1"
+                "parentId":"","createdAt":null,"modifiedAt":null,"_id": "comment-1", "comment": text, "authorId": "user-1"
             }])))
             .expect(1)
             .mount(&server)
@@ -565,6 +565,7 @@ async fn comment_missing_and_mutation_id_response_shapes_are_strict() {
                 "board-1",
                 "card-1",
                 &CreateCommentRequest {
+                    parent_id: None,
                     text: "Hello".to_owned()
                 },
                 &user_token()
@@ -633,6 +634,7 @@ async fn comment_routes_preserve_explicit_http_error_statuses() {
     let client = client(&server);
     let token = user_token();
     let request = CreateCommentRequest {
+        parent_id: None,
         text: "Hello".to_owned(),
     };
 
@@ -770,7 +772,7 @@ async fn compact_user_responses_reject_unmapped_fields() {
 }
 
 #[tokio::test]
-async fn list_responses_decode_the_complete_v12_57_shapes() {
+async fn list_responses_decode_the_complete_v13_65_shapes() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists"))
@@ -786,7 +788,7 @@ async fn list_responses_decode_the_complete_v12_57_shapes() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists/list-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "list-1",
+            "revision":"123","_id": "list-1",
             "title": "Todo",
             "starred": true,
             "archived": false,
@@ -833,7 +835,7 @@ async fn list_document_accepts_omitted_optional_fields_and_unrestricted_type() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists/list-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "list-1",
+            "revision":"123","_id": "list-1",
             "title": "Todo",
             "archived": false,
             "boardId": "board-1",
@@ -858,7 +860,7 @@ async fn list_document_accepts_omitted_optional_fields_and_unrestricted_type() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists/blank-color"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "blank-color",
+            "revision": "123", "_id": "blank-color",
             "title": "No color",
             "archived": false,
             "boardId": "board-1",
@@ -1031,11 +1033,13 @@ async fn list_missing_and_mutation_response_shapes_are_strict() {
                 "board-1",
                 "list-1",
                 &UpdateListRequest {
+                    swimlane_id: None,
                     title: Some("Doing".to_owned()),
                     color: None,
                     starred: None,
                     wip_limit: None,
                 },
+                &"123".parse().unwrap(),
                 &user_token()
             )
             .await,
@@ -1097,7 +1101,7 @@ async fn card_responses_decode_complete_documents_and_normalize_omissions() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists/list-1/cards"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-            "_id": "card-1",
+            "commentsCount":0,"lastCommentAt":null,"checklistItemsTotal":0,"checklistItemsFinished":0,"attachmentsCount":0,"_id": "card-1",
             "title": "Todo",
             "description": "Details",
             "swimlaneId": "swimlane-1",
@@ -1117,7 +1121,7 @@ async fn card_responses_decode_complete_documents_and_normalize_omissions() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/lists/list-1/cards/minimal"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "minimal",
+            "revision":"123","_id": "minimal",
             "archived": false,
             "parentId": "",
             "coverId": "",
@@ -1187,7 +1191,7 @@ async fn card_reads_preserve_cleaned_custom_fields_nullable_labels_and_extended_
         .and(path("/api/boards/board-1/lists/list-1/cards"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(json!([{"_id":"card-1","dueAt":"-000001-01-01T00:00:00.000Z"}])),
+                .set_body_json(json!([{"commentsCount":0,"lastCommentAt":null,"checklistItemsTotal":0,"checklistItemsFinished":0,"attachmentsCount":0,"_id":"card-1","dueAt":"-000001-01-01T00:00:00.000Z"}])),
         )
         .expect(1)
         .mount(&server)
@@ -1336,6 +1340,10 @@ async fn card_documents_reject_invalid_known_values() {
         ("swimlane", json!({"swimlaneId": ""})),
         ("user", json!({"userId": ""})),
         ("date", json!({"modifiedAt": "not-a-date"})),
+        (
+            "sync-archived-at",
+            json!({"syncArchivedFromSourceAt": "not-a-date"}),
+        ),
         ("color", json!({"color": "belize"})),
         ("type", json!({"type": "future-card"})),
         ("highlight", json!({"stickers": [{"highlight": "square"}]})),
@@ -1344,6 +1352,62 @@ async fn card_documents_reject_invalid_known_values() {
             json!({"customFields": [{"_id": "field-1", "value": {"raw": true}}]}),
         ),
         ("member", json!({"members": [""]})),
+        ("history-null", json!({"jiraIssueHistory":null})),
+        (
+            "history-array",
+            json!({"jiraIssueHistory":[["1",null,null,[]]]}),
+        ),
+        (
+            "history-entry",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[],"unmapped":true}]}),
+        ),
+        ("history-missing", json!({"jiraIssueHistory":[{"id":"1"}]})),
+        (
+            "history-id",
+            json!({"jiraIssueHistory":[{"id":1,"changes":[]}]}),
+        ),
+        (
+            "history-author",
+            json!({"jiraIssueHistory":[{"id":"1","author":{"displayName":"User"},"changes":[]}]}),
+        ),
+        (
+            "history-created",
+            json!({"jiraIssueHistory":[{"id":"1","created":"invalid","changes":[]}]}),
+        ),
+        (
+            "history-change",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[{"field":"x","unmapped":true}]}]}),
+        ),
+        (
+            "history-field",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[{"from":"x"}]}]}),
+        ),
+        (
+            "history-type",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[{"field":"x","fieldtype":null}]}]}),
+        ),
+        (
+            "history-value",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[{"field":"x","to":1}]}]}),
+        ),
+        (
+            "history-change-array",
+            json!({"jiraIssueHistory":[{"id":"1","changes":[["x"]]}]}),
+        ),
+        ("links-null", json!({"jiraRemoteLinks": null})),
+        (
+            "links-type",
+            json!({"jiraRemoteLinks": [{"url":"https://example.org","title":1}]}),
+        ),
+        ("links-array", json!({"jiraRemoteLinks": [["url","title"]]})),
+        (
+            "links-missing",
+            json!({"jiraRemoteLinks": [{"title":"Link"}]}),
+        ),
+        (
+            "links-extra",
+            json!({"jiraRemoteLinks": [{"url":"https://example.org","title":"Link","unmapped":"secret"}]}),
+        ),
     ] {
         let server = MockServer::start().await;
         let mut response = complete_card_response();
@@ -1481,9 +1545,16 @@ async fn card_missing_and_mutation_id_response_shapes_are_strict() {
     };
     assert!(matches!(
         client
-            .update_card("board-1", "list-1", "card-1", &empty_update, &user_token())
+            .update_card(
+                "board-1",
+                "list-1",
+                "card-1",
+                &empty_update,
+                &"123".parse().unwrap(),
+                &user_token()
+            )
             .await,
-        Err(ClientError::Protocol { .. })
+        Err(UpdateCardError::Client(ClientError::Protocol { .. }))
     ));
     assert!(matches!(
         client
@@ -1494,7 +1565,7 @@ async fn card_missing_and_mutation_id_response_shapes_are_strict() {
 }
 
 #[tokio::test]
-async fn swimlane_responses_decode_complete_and_optional_v12_57_shapes() {
+async fn swimlane_responses_decode_complete_and_optional_v13_65_shapes() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/swimlanes"))
@@ -1508,7 +1579,7 @@ async fn swimlane_responses_decode_complete_and_optional_v12_57_shapes() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/swimlanes/swimlane-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "swimlane-1",
+            "revision":"123","_id": "swimlane-1",
             "title": "Delivery",
             "archived": true,
             "archivedAt": "2026-08-26T00:00:00Z",
@@ -1527,7 +1598,7 @@ async fn swimlane_responses_decode_complete_and_optional_v12_57_shapes() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1/swimlanes/minimal"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "minimal",
+            "revision":"123","_id": "minimal",
             "title": "Minimal",
             "archived": false,
             "boardId": "board-1",
@@ -1669,7 +1740,7 @@ async fn swimlane_documents_reject_invalid_known_values() {
                 "/api/boards/board-1/swimlanes/height-{valid_height}"
             )))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "_id": format!("height-{valid_height}"),
+                "revision":"123","_id": format!("height-{valid_height}"),
                 "title": "Delivery",
                 "archived": false,
                 "boardId": "board-1",
@@ -1750,6 +1821,7 @@ async fn swimlane_missing_and_mutation_response_shapes_are_strict() {
                 &UpdateSwimlaneRequest {
                     title: "Operations".to_owned(),
                 },
+                &"123".parse().unwrap(),
                 &user_token()
             )
             .await,
@@ -1852,12 +1924,12 @@ async fn error_envelopes_reject_unmapped_fields_in_production_paths() {
 }
 
 #[tokio::test]
-async fn board_document_decodes_the_complete_v12_57_shape() {
+async fn board_document_decodes_the_complete_v13_65_shape() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board-1",
+            "revision":"123","_id": "board-1",
             "title": "Delivery",
             "slug": "delivery",
             "archived": false,
@@ -2002,7 +2074,7 @@ async fn board_document_accepts_verified_null_default_board_and_list_ids() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board-1",
+            "revision":"123","_id": "board-1",
             "title": "Fresh board",
             "members": [],
             "subtasksDefaultBoardId": null,
@@ -2029,7 +2101,7 @@ async fn board_document_accepts_verified_null_default_board_and_list_ids() {
 #[tokio::test]
 async fn board_labels_and_members_map_optional_metadata_without_relaxing_nested_types() {
     let server = MockServer::start().await;
-    let base = json!({"_id":"board-1","title":"Board","labels":[{"_id":"label-1","name":"Milestone","color":"red"}],"members":[{"userId":"user-1","isAdmin":false,"isActive":true}]});
+    let base = json!({"revision":"123","_id":"board-1","title":"Board","labels":[{"_id":"label-1","name":"Milestone","color":"red"}],"members":[{"userId":"user-1","isAdmin":false,"isActive":true}]});
     for present in [false, true] {
         server.reset().await;
         let mut response = base.clone();
@@ -2199,7 +2271,7 @@ async fn board_document_defaults_omitted_optional_collections() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board-1",
+            "revision":"123","_id": "board-1",
             "title": "Board",
             "members": [{
                 "userId": "user-1",
@@ -2224,6 +2296,9 @@ async fn board_document_defaults_omitted_optional_collections() {
     assert!(board.domains.is_empty());
     assert!(board.import_usernames.is_empty());
     assert!(board.custom_theme_colors.is_empty());
+    assert!(board.jira_project_identity.is_none());
+    assert!(board.jira_project_statuses.is_none());
+    assert!(board.import_sync_source.is_none());
 }
 
 #[tokio::test]
@@ -2350,7 +2425,7 @@ async fn board_document_rejects_values_outside_the_corrected_scalar_contract() {
 }
 
 #[tokio::test]
-async fn board_document_rejects_missing_required_v12_57_fields() {
+async fn board_document_rejects_missing_required_v13_65_fields() {
     for response in [
         json!({"_id": "board-1", "title": "Board"}),
         json!({"_id": "board-1", "title": "Board", "members": null}),
@@ -2376,6 +2451,108 @@ async fn board_document_rejects_missing_required_v12_57_fields() {
             })
         ));
     }
+}
+
+#[tokio::test]
+async fn imported_board_metadata_is_typed_and_strict() {
+    let server = MockServer::start().await;
+    let jira: Value = serde_json::from_str(include_str!(
+        "../fixtures/requests/imports/v13.65/jira-project.json"
+    ))
+    .unwrap();
+    let response = json!({
+        "revision":"123", "_id":"board-1", "title":"Board", "members":[],
+        "labels":[{"_id":"l","color":"black","name":"Search","jiraComponent":{
+            "id":"11","leadUserId":"mapped","realAssigneeType":"COMPONENT_LEAD","isAssigneeTypeValid":false
+        }}],
+        "jiraProjectIdentity":jira["board"]["projectIdentity"],
+        "jiraProjectStatuses":jira["jiraProjectStatuses"],
+        "importSyncSource":{"type":"jira","url":"https://example.org","projectKey":"META"}
+    });
+    for (path, invalid) in [
+        ("/labels/0/jiraComponent", Value::Null),
+        ("/labels/0/jiraComponent", json!([])),
+        (
+            "/labels/0/jiraComponent",
+            json!({"accountId":"secret-value"}),
+        ),
+        ("/labels/0/jiraComponent/id", json!(11)),
+        ("/labels/0/jiraComponent/leadUserId", Value::Null),
+        ("/labels/0/jiraComponent/realAssigneeType", json!("unknown")),
+        ("/labels/0/jiraComponent/isAssigneeTypeValid", json!(1)),
+        ("/jiraProjectIdentity", json!(null)),
+        ("/jiraProjectIdentity", json!({"id":"1"})),
+        (
+            "/jiraProjectIdentity",
+            json!({"key":"META","unmapped":true}),
+        ),
+        ("/jiraProjectIdentity/roles/0/admin", json!("false")),
+        (
+            "/jiraProjectIdentity/issueTypes/0/scope/project",
+            json!(["108"]),
+        ),
+        (
+            "/jiraProjectIdentity/issueTypes/0/scope/project",
+            json!({"id":"108","unmapped":1}),
+        ),
+        (
+            "/jiraProjectIdentity/assigneeType",
+            json!({"UNASSIGNED":null}),
+        ),
+        ("/jiraProjectStatuses", json!([{"id":"1"}])),
+        (
+            "/jiraProjectStatuses/0",
+            json!({"id":"1","category":"new","unmapped":true}),
+        ),
+        ("/jiraProjectStatuses/0/category", json!("unknown")),
+        ("/jiraProjectStatuses/0/issueTypeId", json!(11)),
+        ("/importSyncSource/type", json!("unknown")),
+        ("/importSyncSource/projectKey", json!(null)),
+        (
+            "/importSyncSource",
+            json!({"type":"jira","url":"https://example.org"}),
+        ),
+        (
+            "/importSyncSource",
+            json!({"type":"jira","url":"https://example.org","projectKey":"META","token":"secret-value"}),
+        ),
+    ] {
+        server.reset().await;
+        let mut invalid_response = response.clone();
+        *invalid_response.pointer_mut(path).unwrap() = invalid;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(invalid_response))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let error = client(&server)
+            .board("board-1", &user_token())
+            .await
+            .unwrap_err();
+        assert!(matches!(error, ClientError::Protocol { .. }), "{path}");
+        assert!(!format!("{error:?}").contains("secret-value"));
+    }
+    server.reset().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let board = client(&server)
+        .board("board-1", &user_token())
+        .await
+        .unwrap();
+    let output = serde_json::to_value(board).unwrap();
+    assert_eq!(
+        output["jira_project_identity"]["previous_keys"],
+        json!(["OLD"])
+    );
+    assert_eq!(output["jira_project_statuses"][0]["category"], "new");
+    assert_eq!(
+        output["labels"][0]["jira_component"]["lead_user_id"],
+        "mapped"
+    );
+    assert_eq!(output["import_sync_source"]["project_key"], "META");
 }
 
 #[tokio::test]
@@ -2489,7 +2666,7 @@ async fn board_projection_and_mutation_responses_reject_unmapped_fields() {
     ));
     assert!(matches!(
         client
-            .rename_board("board-1", "Renamed", &user_token())
+            .rename_board("board-1", "Renamed", &"123".parse().unwrap(), &user_token())
             .await,
         Err(ClientError::Protocol { .. })
     ));

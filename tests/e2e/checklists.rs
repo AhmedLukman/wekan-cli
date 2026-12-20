@@ -107,10 +107,10 @@ impl Target<'_> {
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_CHECKLIST_E2E_URL"]
-async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_CHECKLIST_E2E_URL"]
+async fn complete_checklist_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_CHECKLIST_E2E_URL")
-        .expect("set WEKAN_CHECKLIST_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_CHECKLIST_E2E_URL to an isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -332,6 +332,12 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
             "create",
             "--title",
             "  Release  ",
+            "--start-at",
+            "2030-01-01T00:00:00Z",
+            "--due-at",
+            "2030-01-02T00:00:00Z",
+            "--sort",
+            "7",
             "--item",
             "  Verify  ",
             "--item",
@@ -352,6 +358,33 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
         detail = target.detail(checklist).await;
     }
     assert_eq!(detail.title, "Release");
+    assert_eq!(detail.sort.as_f64(), Some(7.0));
+    assert!(detail.start_at.is_some() && detail.due_at.is_some());
+    let CommandSuccess::ChecklistCreated(appended) = target
+        .checklist(&["create", "--title", "Appended"])
+        .await
+        .unwrap()
+    else {
+        panic!("expected an appended checklist");
+    };
+    assert_eq!(
+        target.detail(&appended.checklist_id).await.sort.as_f64(),
+        Some(8.0)
+    );
+    target
+        .checklist(&[
+            "update",
+            checklist,
+            "--clear-start-at",
+            "--clear-due-at",
+            "--sort",
+            "8",
+        ])
+        .await
+        .unwrap();
+    let detail = target.detail(checklist).await;
+    assert!(detail.start_at.is_none() && detail.due_at.is_none());
+    assert_eq!(detail.sort.as_f64(), Some(8.0));
     assert_eq!(detail.items.len(), 2);
     let original = detail
         .items
@@ -365,7 +398,7 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
         .await;
     assert_eq!(initial.sort, json!(0).as_number().unwrap().clone());
     assert!(initial.created_at.is_some());
-    let activities_before = item_activities(&original);
+    assert_eq!(item_activities(&original), json!(["addChecklistItem"]));
 
     let mut max_sort = 1.0;
     for (flags, expected) in [
@@ -443,12 +476,15 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
     assert_eq!(target.detail(checklist).await.finished_at, None);
     assert_eq!(
         item_activities(&original),
-        activities_before,
-        "direct REST item updates bypass activity hooks"
+        json!([
+            "addChecklistItem",
+            "checkedItem",
+            "checkedItem",
+            "uncheckedItem"
+        ])
     );
 
-    // Completion is written before title validation, so an invalid title can fail
-    // after saving the requested completion state.
+    // Invalid titles fail validation before a completion change is recorded.
     let error = target
         .item(
             checklist,
@@ -456,26 +492,12 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::ServerError);
-    assert_eq!(error.details().http_status, Some(500));
-    assert!(
-        serde_json::to_value(error.details())
-            .unwrap()
-            .get("outcome_unknown")
-            .is_none()
-    );
-    target
-        .item_detail(checklist, &original, "Renamed", false)
-        .await;
-    target
-        .item(checklist, &["update", &original, "--is-finished", "true"])
-        .await
-        .unwrap();
+    assert_eq!(error.details().http_status, Some(400));
     target
         .item_detail(checklist, &original, "Renamed", true)
         .await;
 
-    // Checklist insertion precedes item insertion, so a later invalid item can leave partial state.
+    // Invalid items are rejected before any inserts.
     let partial_title = format!("Partial checklist {nonce}");
     let error = target
         .checklist(&[
@@ -487,30 +509,14 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
         ])
         .await
         .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::ServerError);
-    assert_eq!(error.details().http_status, Some(500));
+    assert_eq!(error.details().http_status, Some(400));
     assert!(
-        serde_json::to_value(error.details())
-            .unwrap()
-            .get("outcome_unknown")
-            .is_none()
-    );
-    let mut partial = None;
-    for _ in 0..40 {
-        partial = target
+        !target
             .collection()
             .await
-            .into_iter()
-            .find(|value| value.title == partial_title);
-        if partial.is_some() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-    }
-    let partial = partial.expect("failed creation retains its inserted checklist");
-    let detail = target.detail(&partial.checklist_id).await;
-    assert_eq!(detail.items.len(), 1);
-    assert_eq!(detail.items[0].title, "Before failure");
+            .iter()
+            .any(|value| value.title == partial_title)
+    );
 
     let missing = target
         .checklist(&["get", "missing-checklist"])
@@ -661,8 +667,13 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_28() {
     );
     assert_eq!(
         item_activities(&original),
-        activities_before,
-        "direct REST item deletion bypasses activity cleanup hooks"
+        json!([
+            "addChecklistItem",
+            "checkedItem",
+            "checkedItem",
+            "removedChecklistItem",
+            "uncheckedItem"
+        ])
     );
     // W11-035: deleting a checklist also removes its remaining items.
     let child = target

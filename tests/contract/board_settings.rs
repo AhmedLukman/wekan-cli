@@ -10,7 +10,7 @@ use wiremock::{
     matchers::{body_json, header, method, path},
 };
 
-// Exact v12.57 corrected-contract keys, independent of DTO deserialization.
+// Exact v13.65 corrected-contract keys, independent of DTO deserialization.
 const FIELDS: &[(&str, &str, &str)] = &[
     (
         "allowsCardCounterList",
@@ -39,6 +39,21 @@ const FIELDS: &[(&str, &str, &str)] = &[
         "--allows-checklists",
     ),
     ("allowsComments", "allows_comments", "--allows-comments"),
+    (
+        "allowsMinicardMenu",
+        "allows_minicard_menu",
+        "--allows-minicard-menu",
+    ),
+    (
+        "showCardAvatarFullNames",
+        "show_card_avatar_full_names",
+        "--show-card-avatar-full-names",
+    ),
+    (
+        "showMinicardAvatarFullNames",
+        "show_minicard_avatar_full_names",
+        "--show-minicard-avatar-full-names",
+    ),
     (
         "allowsDescriptionTitle",
         "allows_description_title",
@@ -565,10 +580,10 @@ fn settings_document() -> Value {
         .map(|(i, (wire, _, _))| {
             (
                 (*wire).to_owned(),
-                if !(44..47).contains(&i) {
+                if !wire.starts_with("cardAgingDays") {
                     json!(i % 2 == 0)
                 } else {
-                    json!(i as f64 - 44.5)
+                    json!(if *wire == "cardAgingDays1" { -0.5 } else { 1.5 })
                 },
             )
         })
@@ -663,7 +678,7 @@ fn every_settings_response_field_maps_without_losing_stored_numbers() {
     let document = settings_document();
     let settings: BoardCardSettings = serde_json::from_value(document.clone()).unwrap();
     let output = serde_json::to_value(settings).unwrap();
-    assert_eq!(output.as_object().unwrap().len(), 124);
+    assert_eq!(output.as_object().unwrap().len(), 127);
     for (wire, snake, _) in FIELDS {
         assert_eq!(output[*snake], document[*wire], "{wire}");
     }
@@ -684,10 +699,11 @@ async fn settings_reads_and_writes_reject_unknown_null_and_incorrect_fields() {
         json!({"unmapped":true}),
         json!({"allowsAttachments":{"nested":true}}),
     ];
-    for (index, (wire, _, _)) in FIELDS.iter().enumerate() {
+    for (wire, _, _) in FIELDS {
         invalid.push(json!({*wire: null}));
-        invalid
-            .push(json!({*wire: if !(44..47).contains(&index) { json!(1) } else { json!("7") }}));
+        invalid.push(
+            json!({*wire: if !wire.starts_with("cardAgingDays") { json!(1) } else { json!("7") }}),
+        );
     }
     for index in 0..2 {
         let server = MockServer::start().await;

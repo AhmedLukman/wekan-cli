@@ -379,7 +379,7 @@ pub(crate) async fn execute_live_board(
 ) -> Result<CommandSuccess, AppError> {
     let mut argv = vec!["wekan", "--server", server, "--output=json", "board"];
     argv.extend_from_slice(arguments);
-    let cli = Cli::try_parse_from(argv).expect("the live board command must parse");
+    let cli = live::parse(app.credential_store(), server, &argv).await;
     app.execute(cli.command).await
 }
 
@@ -390,7 +390,7 @@ pub(crate) async fn execute_live_list(
 ) -> Result<CommandSuccess, AppError> {
     let mut argv = vec!["wekan", "--server", server, "--output=json", "list"];
     argv.extend_from_slice(arguments);
-    let cli = Cli::try_parse_from(argv).expect("the live list command must parse");
+    let cli = live::parse(app.credential_store(), server, &argv).await;
     app.execute(cli.command).await
 }
 
@@ -401,7 +401,7 @@ pub(crate) async fn execute_live_card(
 ) -> Result<CommandSuccess, AppError> {
     let mut argv = vec!["wekan", "--server", server, "--output=json", "card"];
     argv.extend_from_slice(arguments);
-    let cli = Cli::try_parse_from(argv).expect("the live card command must parse");
+    let cli = live::parse(app.credential_store(), server, &argv).await;
     app.execute(cli.command).await
 }
 
@@ -423,7 +423,7 @@ pub(crate) async fn execute_live_swimlane(
 ) -> Result<CommandSuccess, AppError> {
     let mut argv = vec!["wekan", "--server", server, "--output=json", "swimlane"];
     argv.extend_from_slice(arguments);
-    let cli = Cli::try_parse_from(argv).expect("the live swimlane command must parse");
+    let cli = live::parse(app.credential_store(), server, &argv).await;
     app.execute(cli.command).await
 }
 
@@ -669,9 +669,36 @@ pub(crate) async fn live_api_json(
         .expect("the canonical server URL must parse")
         .join(path)
         .expect("the live API path must join");
+    let revision = if method == reqwest::Method::PUT
+        && matches!(
+            path.trim_matches('/')
+                .split('/')
+                .collect::<Vec<_>>()
+                .as_slice(),
+            ["api", "boards", _, "lists", _, "cards", _]
+                | ["api", "boards", _, "lists" | "swimlanes", _]
+        ) {
+        let current: serde_json::Value = client
+            .get(url.clone())
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        Some(format!(r#""{}""#, current["revision"].as_str().unwrap()))
+    } else {
+        None
+    };
     let mut request = client
         .request(method, url)
         .header(AUTHORIZATION, format!("Bearer {token}"));
+    if let Some(revision) = revision {
+        request = request.header(reqwest::header::IF_MATCH, revision);
+    }
     if let Some(body) = body {
         request = request.json(&body);
     }

@@ -34,8 +34,17 @@ pub struct Target {
     board_id: String,
 }
 #[derive(Debug, Args)]
-#[command(group(ArgGroup::new("updates").required(true).multiple(true).args(["view_settings", "default_public_view", "default_private_view", "view_order"])))]
+#[command(group(ArgGroup::new("updates").required(true).multiple(true).args(["auto_width","default_list_width","view_settings", "default_public_view", "default_private_view", "view_order"])))]
 pub struct ViewUpdateArgs {
+    /// Automatically size lists.
+    #[arg(long)]
+    auto_width: Option<bool>,
+    /// Default list width in pixels.
+    #[arg(long,value_parser=clap::value_parser!(u32).range(200..))]
+    default_list_width: Option<u32>,
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     #[command(flatten)]
     target: Target,
     /// JSON object of view keys and camelCase showOnPublic/showOnPrivate booleans.
@@ -73,6 +82,8 @@ pub(crate) async fn views(
         }
         ViewSettingsCommand::Update(args) => {
             let request = UpdateBoardViewSettingsRequest {
+                auto_width: args.auto_width,
+                default_list_width: args.default_list_width,
                 board_view_settings: args.view_settings,
                 default_public_board_view: args.default_public_view,
                 default_private_board_view: args.default_private_view,
@@ -83,6 +94,7 @@ pub(crate) async fn views(
                 .update_board_view_settings(
                     &args.target.board_id,
                     &request,
+                    &args.revision,
                     context.record().token(),
                 )
                 .await;

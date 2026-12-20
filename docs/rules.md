@@ -1,6 +1,6 @@
 # Board automation rules
 
-`wekan rule` manages the five native Wekan v13.28 rule endpoints. A rule links a
+`wekan rule` manages the five native Wekan v13.65 rule endpoints. A rule links a
 trigger to an action. Commands use REST and accept `--output human` or `json`,
 plus the usual server/profile options.
 
@@ -52,7 +52,7 @@ A companion rule removes that member when the card moves away:
 
 ## Supported payload fields
 
-The typed commands map all built-in v13.28 payload fields. Discriminators are
+The typed commands map all built-in v13.65 payload fields. Discriminators are
 strings, so the CLI preserves unknown kind names instead of promising they run.
 Other unmapped fields or object/array values in scalar fields are rejected;
 use `wekan api request` for arbitrary custom payloads.

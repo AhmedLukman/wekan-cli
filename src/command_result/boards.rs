@@ -9,6 +9,35 @@ pub struct BoardMemberCollectionSuccess {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct BoardDirectoryMember {
+    pub user_id: String,
+    pub username: Option<String>,
+    pub fullname: Option<String>,
+    pub initials: Option<String>,
+    pub is_active: bool,
+    pub role: Option<String>,
+}
+
+impl From<crate::client::boards::members::DirectoryMember> for BoardDirectoryMember {
+    fn from(value: crate::client::boards::members::DirectoryMember) -> Self {
+        Self {
+            user_id: value.user_id,
+            username: value.username,
+            fullname: value.fullname,
+            initials: value.initials,
+            is_active: value.is_active,
+            role: value.role,
+        }
+    }
+}
+
+#[derive(Debug, Eq, PartialEq, Serialize)]
+pub struct BoardDirectory {
+    pub board_id: String,
+    pub members: Vec<BoardDirectoryMember>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct BoardMemberMutationSuccess {
     pub board_id: String,
     pub user_id: String,
@@ -73,11 +102,25 @@ pub struct BoardDetailWatcher {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct BoardDetailLabel {
+    pub jira_component: Option<Box<crate::client::boards::source::JiraComponent>>,
     pub due_at: Option<String>,
     pub shared_label_id: Option<String>,
     pub label_id: String,
     pub name: Option<String>,
     pub color: String,
+}
+
+impl From<crate::client::boards::BoardLabel> for BoardDetailLabel {
+    fn from(label: crate::client::boards::BoardLabel) -> Self {
+        Self {
+            jira_component: label.jira_component,
+            due_at: label.due_at,
+            shared_label_id: label.shared_label_id,
+            label_id: label.label_id,
+            name: label.name,
+            color: label.color,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -104,8 +147,40 @@ pub struct BoardDetailDomain {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssigneeEffortSettings {
+    pub enabled: bool,
+    pub writers: String,
+    pub unit: String,
+}
+
+impl From<crate::client::boards::AssigneeEffortSettings> for AssigneeEffortSettings {
+    fn from(settings: crate::client::boards::AssigneeEffortSettings) -> Self {
+        Self {
+            enabled: settings.enabled,
+            writers: settings.writers,
+            unit: settings.unit,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct BoardDetail {
+    pub jira_project_category: Option<crate::client::metadata::JiraProjectCategory>,
+    pub jira_project_identity: Option<Box<crate::client::boards::source::JiraProjectIdentity>>,
+    pub jira_project_statuses: Option<Vec<crate::client::boards::source::JiraProjectStatus>>,
+    pub import_sync_source: Option<crate::client::boards::source::ImportSyncSource>,
+    pub revision: crate::client::Revision,
+    pub allows_minicard_menu: Option<bool>,
+    pub show_card_avatar_full_names: Option<bool>,
+    pub show_minicard_avatar_full_names: Option<bool>,
+    pub show_minicard_date_time: Option<bool>,
+    pub show_minicard_date_relative: Option<bool>,
+    pub due_soon_hours: Option<serde_json::Number>,
+    pub overdue_after_hours: Option<serde_json::Number>,
+    pub default_list_width: Option<serde_json::Number>,
+    pub assignee_effort_settings: Option<AssigneeEffortSettings>,
     pub show_empty_card_fields: Option<bool>,
     pub card_settings_section_order: Option<Vec<String>>,
     pub minicard_settings_section_order: Option<Vec<String>>,
@@ -387,6 +462,13 @@ pub struct BoardLabelCollection {
 pub struct BoardLabelAdded {
     pub board_id: String,
     pub label_id: String,
+}
+
+#[derive(Debug, Eq, PartialEq, Serialize)]
+pub struct BoardLabelDeleted {
+    pub board_id: String,
+    pub label_id: String,
+    pub deleted: bool,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]

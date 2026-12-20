@@ -77,6 +77,13 @@ fn bulk_and_label_parser_enforces_sources_targets_and_changes() {
 #[test]
 fn bulk_help_and_input_failures_have_correct_streams_and_exit_statuses() {
     let directory = TestDirectory::new("bulk-help-input");
+    let help = no_target_cli(&directory)
+        .args(["board", "label", "delete", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("disable your account"));
     for args in [
         vec!["card", "bulk", "--help"],
         vec!["card", "bulk", "delete", "--help"],
@@ -120,6 +127,7 @@ fn bulk_help_and_input_failures_have_correct_streams_and_exit_statuses() {
         "[{\"unknown\":1}]",
         "[{\"title\":4}]",
         "[{\"swimlaneId\":null}]",
+        r#"[["accidental title"]]"#,
     ] {
         let out = no_target_cli(&directory)
             .args([
@@ -150,6 +158,24 @@ fn bulk_help_and_input_failures_have_correct_streams_and_exit_statuses() {
         .assert()
         .code(2);
     let file = directory.0.join("cards.json");
+    let edit = r#"[{"cardId":"c","revision":"1","fields":["reason","renamed"]}]"#;
+    std::fs::write(&file, edit).unwrap();
+    for source in ["--cards", "--cards-file", "--cards-stdin"] {
+        let mut cli = no_target_cli(&directory);
+        cli.args([
+            "--output", "json", "card", "bulk", "update", "--board", "b", source,
+        ]);
+        match source {
+            "--cards" => cli.arg(edit),
+            "--cards-file" => cli.arg(&file),
+            _ => cli.write_stdin(edit),
+        };
+        let out = cli.output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        let value: serde_json::Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(value["error"]["code"], "invalid_input");
+    }
     std::fs::write(&file, b"[]").unwrap();
     no_target_cli(&directory)
         .args([

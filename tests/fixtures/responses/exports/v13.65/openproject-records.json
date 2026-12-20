@@ -1,0 +1,36 @@
+{
+  "revisions": [{
+    "_type": "Revision", "id": 1, "identifier": "abc", "createdAt": "2026-12-09T14:20:00Z",
+    "message": {"format": "plain", "raw": "Review"},
+    "_links": {"self": {"href": "/api/v3/revisions/1"}}
+  }],
+  "fileLinks": [{
+    "_type": "FileLink", "id": 3, "originData": {"id": 12, "name": "Brief", "size": 67},
+    "_links": {"storage": {"href": "/api/v3/storages/1"}, "self": {"href": "/api/v3/file_links/3"}}
+  }],
+  "activityEmojiReactions": [{
+    "_type": "EmojiReaction", "id": "2-eyes", "reaction": "eyes", "emoji": "👀",
+    "reactionsCount": 1, "firstReactionAt": "2026-12-09T14:20:00Z",
+    "_links": {"reactable": {"href": "/api/v3/activities/2"}}
+  }],
+  "customActions": [{
+    "_type": "CustomAction", "name": "Confirm", "description": null,
+    "_links": {"self": {"href": "/api/v3/custom_actions/1"}}
+  }],
+  "repositoryIssues": [{
+    "_type": "RepositoryIssue", "id": 4, "displayId": "#4", "title": "Review",
+    "description": {"format": "markdown", "raw": "Details"}, "labels": [{"title": "Task"}]
+  }],
+  "repositoryMergeRequests": [{
+    "_type": "RepositoryMergeRequest", "id": 5, "displayId": "!5", "title": "Fix",
+    "draft": false, "commentsCount": 1, "author": {"username": "reviewer"},
+    "githubCheckRuns": [{"_type": "GithubCheckRun", "id": 6, "name": "CI", "conclusion": "success"}],
+    "_links": {"latestPipeline": {"href": "/api/v3/repository_pipelines/9"}}
+  }],
+  "repositoryBranches": [{"_type": "RepositoryBranch", "id": 7, "name": "main"}],
+  "repositoryCommits": [{"_type": "RepositoryCommit", "id": 8, "sha": "abcd"}],
+  "repositoryPipelines": [{
+    "_type": "RepositoryPipeline", "id": 9, "status": "success",
+    "_links": {"mergeRequest": {"href": "/api/v3/repository_merge_requests/5"}}
+  }]
+}

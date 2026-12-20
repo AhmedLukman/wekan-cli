@@ -1,0 +1,15 @@
+{
+  "plannerApi": true,
+  "plan": {
+    "id": "1",
+    "title": "Catalog board"
+  },
+  "buckets": [],
+  "tasks": [
+    {
+      "id": "101",
+      "title": "Catalog card",
+      "planId": "1"
+    }
+  ]
+}

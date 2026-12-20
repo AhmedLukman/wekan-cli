@@ -1,6 +1,6 @@
 # Local Wekan development stack
 
-The root [`compose.yaml`](../compose.yaml) runs a reproducible Wekan `v13.28`
+The root [`compose.yaml`](../compose.yaml) runs a reproducible Wekan `v13.65`
 instance for local CLI development and integration testing. The container images
 are pinned by both version tag and digest so every developer runs the same
 versions.
@@ -13,7 +13,7 @@ This stack is development infrastructure, not a production deployment.
 | --- | --- |
 | `mongodb` | Runs MongoDB `7.0.39` as the single-node `rs0` replica set required by Wekan's reactive data features. Its database is stored in the `wekan-db-data` volume and is not exposed to the host. |
 | `mongodb-init` | Initializes the replica set when needed, then waits until MongoDB elects a writable primary. It exits after initialization succeeds. |
-| `wekan` | Runs Wekan `v13.28` with its REST API enabled. It starts only after MongoDB is healthy and replica-set initialization succeeds. Uploaded files are stored in the `wekan-files` volume. |
+| `wekan` | Runs Wekan `v13.65` with its REST API enabled. It starts only after MongoDB is healthy and replica-set initialization succeeds. Uploaded files are stored in the `wekan-files` volume. |
 
 Wekan is bound to `127.0.0.1`, so it is available only from the local machine.
 The default URL is <http://localhost:3000>. Wekan uses SockJS for DDP, including
@@ -88,7 +88,7 @@ repository root and set `COMPOSE_PROJECT_NAME` to match the isolated stack:
 ```powershell
 $env:COMPOSE_PROJECT_NAME = "wekan-test-1"
 $env:WEKAN_E2E_URL = "http://localhost:3101"
-cargo test --test e2e auth::authentication_flow_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --test e2e auth::authentication_flow_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 The ignored core-board lifecycle test requires a fresh isolated stack. Point it
@@ -96,7 +96,7 @@ at that stack and run only the dedicated test:
 
 ```powershell
 $env:WEKAN_BOARD_E2E_URL = "http://localhost:3101"
-cargo test --test e2e complete_board_lifecycle_matches_wekan_v13_28 -- --ignored --nocapture
+cargo test --test e2e complete_board_lifecycle_matches_wekan_v13_65 -- --ignored --nocapture
 ```
 
 Adding `--volumes` deletes only the selected project's database and uploaded
@@ -110,7 +110,7 @@ addition/removal to verify Wekan's returned arrays describe the link:
 
 ```powershell
 $env:WEKAN_MEMBERSHIP_E2E_URL = "http://localhost:3101"
-cargo test --locked --test e2e memberships::complete_membership_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e memberships::complete_membership_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 ## Version-specific compatibility suites
@@ -120,8 +120,9 @@ The [live test matrix](../.github/workflows/e2e.yml) lists every suite and its s
 | Coverage | Server URL variable | Test |
 | --- | --- | --- |
 | Native API extensions | `WEKAN_UPGRADE_E2E_URL` | `upgrade::native_api_extensions_complete_lifecycle` |
+| Cards and destination list entry requirements | `WEKAN_CARD_E2E_URL` | `cards::complete_card_lifecycle_matches_wekan_v13_65` |
 | Resource fields and parent-card creation | `WEKAN_METADATA_E2E_URL` | `resource_metadata::native_resource_fields_and_parent_creation` |
-| Import, export, staged upload and chart formats | `WEKAN_CATALOG_E2E_URL` | `catalog::every_native_import_export_and_chart_format_matches_wekan_v13_28` |
+| Import, export, staged upload and chart formats | `WEKAN_CATALOG_E2E_URL` | `catalog::every_native_import_export_and_chart_format_matches_wekan_v13_65` |
 
 ## Native credential-store authentication races
 
@@ -152,20 +153,19 @@ the stack containing the fixtures.
 ```powershell
 $env:COMPOSE_PROJECT_NAME = "wekan-test-1"
 $env:WEKAN_TRANSFER_E2E_URL = "http://localhost:3101"
-cargo test --locked --test e2e transfers::complete_copy_move_and_card_read_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e transfers::complete_copy_move_and_card_read_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 ## Board card settings and domain sharing
 
-The dedicated lifecycle covers all 124 settings, partial updates, stored numeric
-values, permission boundaries, and native domain reads/writes. It requires a
-fresh isolated stack and MongoDB fixtures for existing sharing records, since
-Wekan returns HTTP 500 when an administrator adds a domain or removes an existing one.
+The dedicated lifecycle covers 127 settings, partial updates, stored numeric
+values, permission boundaries, and administrator domain additions and removals
+on an isolated board.
 
 ```powershell
 $env:COMPOSE_PROJECT_NAME = "wekan-test-1"
 $env:WEKAN_BOARD_SETTINGS_E2E_URL = "http://localhost:3101"
-cargo test --locked --test e2e board_settings::complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e board_settings::complete_board_settings_and_domain_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 ## Stop or reset the stack
@@ -198,7 +198,7 @@ $env:WEKAN_PORT = "3107"
 $env:COMPOSE_PROJECT_NAME = "wekan-attachment-tests"
 docker compose up -d --wait
 $env:WEKAN_ATTACHMENT_E2E_URL = "http://localhost:3107"
-cargo test --locked --test e2e attachments::complete_attachment_flow_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e attachments::complete_attachment_flow_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 Use the matching Compose project and URL; this suite mutates the isolated stack.
@@ -218,7 +218,7 @@ $env:WEKAN_PORT = "3183"
 $env:COMPOSE_PROJECT_NAME = "wekan-token-tests"
 docker compose up -d --wait
 $env:WEKAN_TOKEN_E2E_URL = "http://localhost:3183"
-cargo test --locked --test e2e user_tokens::complete_user_token_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e user_tokens::complete_user_token_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 The suite is included in the E2E workflow matrix and cleans up its local vault
@@ -256,7 +256,7 @@ $env:WEKAN_PORT = "3103"
 $env:COMPOSE_PROJECT_NAME = "wekan-checklist-tests"
 docker compose up -d --wait
 $env:WEKAN_CHECKLIST_E2E_URL = "http://localhost:3103"
-cargo test --locked --test e2e checklists::complete_checklist_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e checklists::complete_checklist_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 This suite is also registered in the Wekan E2E workflow's isolated-stack matrix.
@@ -283,7 +283,7 @@ $env:WEKAN_PORT = "3114"
 $env:COMPOSE_PROJECT_NAME = "wekan-custom-field-tests"
 docker compose up -d --wait
 $env:WEKAN_CUSTOM_FIELD_E2E_URL = "http://localhost:3114"
-cargo test --locked --test e2e custom_fields::complete_custom_field_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e custom_fields::complete_custom_field_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 ## Integration and webhook-subscription lifecycle
@@ -301,7 +301,7 @@ $env:WEKAN_PORT = "3107"
 $env:COMPOSE_PROJECT_NAME = "wekan-integration-tests"
 docker compose up -d --wait
 $env:WEKAN_INTEGRATION_E2E_URL = "http://localhost:3107"
-cargo test --locked --test e2e integrations::complete_integration_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e integrations::complete_integration_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -318,7 +318,7 @@ $env:WEKAN_PORT = "3011"
 $env:COMPOSE_PROJECT_NAME = "wekan-dependency-tests"
 docker compose up -d --wait
 $env:WEKAN_DEPENDENCY_E2E_URL = "http://localhost:3011"
-cargo test --locked --test e2e dependencies::complete_dependency_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e dependencies::complete_dependency_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 ## Bulk card and label lifecycle
@@ -332,7 +332,7 @@ $env:WEKAN_PORT = "3116"
 $env:COMPOSE_PROJECT_NAME = "wekan-bulk-label-tests"
 docker compose up -d --wait
 $env:WEKAN_BULK_CARD_E2E_URL = "http://localhost:3116"
-cargo test --locked --test e2e bulk_cards::complete_bulk_card_and_label_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e bulk_cards::complete_bulk_card_and_label_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 ```
 
 
@@ -354,7 +354,7 @@ $env:WEKAN_PORT = "3117"
 $env:COMPOSE_PROJECT_NAME = "wekan-rule-tests"
 docker compose up -d --wait
 $env:WEKAN_RULE_E2E_URL = "http://localhost:3117"
-cargo test --locked --test e2e rules::complete_rule_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e rules::complete_rule_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -372,7 +372,7 @@ $env:COMPOSE_PROJECT_NAME = "wekan-admin-settings-test"
 $env:WEKAN_PORT = "3118"
 docker compose up -d --wait
 $env:WEKAN_ADMIN_SETTINGS_E2E_URL = "http://localhost:3118"
-cargo test --locked --test e2e admin_settings::complete_admin_settings_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e admin_settings::complete_admin_settings_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -392,7 +392,7 @@ $env:COMPOSE_PROJECT_NAME = "wekan-admin-people-test"
 $env:WEKAN_PORT = "3119"
 docker compose up -d --wait
 $env:WEKAN_ADMIN_PEOPLE_E2E_URL = "http://localhost:3119"
-cargo test --locked --test e2e admin_people::complete_admin_people_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e admin_people::complete_admin_people_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -401,8 +401,8 @@ and the administrator-settings regression each have an isolated CI matrix entry.
 
 ## Native export lifecycle
 
-The dedicated suite covers all ten native operations and every board format,
-scoped/card/attachment output, field and locale controls, public/private access,
+The dedicated suite covers personal ZIP archives, administrator CSV reports,
+every board format, scoped card and attachment output, field and locale controls, public/private access,
 strict decoding, and pinned ZIP and binary-error behavior. XLSX entries are
 opened and CRC-checked; PDF structure and native JSON/CSV contents are inspected.
 Filesystem attachment fixtures use the same Compose project as the server.
@@ -419,19 +419,19 @@ $env:COMPOSE_PROJECT_NAME = "wekan-export-tests"
 $env:WEKAN_PORT = "3120"
 docker compose up -d --wait
 $env:WEKAN_EXPORT_E2E_URL = "http://localhost:3120"
-cargo test --locked --test e2e exports::complete_export_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e exports::complete_export_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
 ## Import lifecycle
 
 The import suite exercises board, Trello, and iCalendar import operations
-against an isolated Wekan v13.28 stack. It verifies source document wrapping,
+against an isolated Wekan v13.65 stack. It verifies source document wrapping,
 CSV/XLSX input, member mapping, duplicate imports, ZIP scopes and field selection,
 and ICS event contents/dates against independently queried persisted records.
 It also records native permission/missing-target failures and verifies that
 ZIP attachment import completes, preserves its bytes and cleans temporary
-archives. The catalog suite covers all 85 sources and staged XLSX uploads. The export suite verifies
+archives. The catalog suite covers all 106 sources and staged XLSX uploads. The export suite verifies
 native ZIP round trips and new-board import outcomes. All suites
 are included in the isolated-stack CI matrix.
 
@@ -440,7 +440,7 @@ $env:COMPOSE_PROJECT_NAME = "wekan-import-tests"
 $env:WEKAN_PORT = "3121"
 docker compose up -d --wait
 $env:WEKAN_IMPORT_E2E_URL = "http://localhost:3121"
-cargo test --locked --test e2e imports::complete_import_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e imports::complete_import_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -453,7 +453,7 @@ $env:COMPOSE_PROJECT_NAME = "wekan-trello-tests"
 $env:WEKAN_PORT = "3127"
 docker compose up -d --wait
 $env:WEKAN_TRELLO_IMPORT_E2E_URL = "http://localhost:3127"
-cargo test --locked --test e2e trello_import::complete_trello_import_lifecycle_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e trello_import::complete_trello_import_lifecycle_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```
 
@@ -474,8 +474,8 @@ $env:COMPOSE_PROJECT_NAME = "wekan-coverage-tests"
 $env:WEKAN_PORT = "3122"
 docker compose up -d --wait
 $env:WEKAN_PUBLIC_PROBE_E2E_URL = "http://localhost:3122"
-cargo test --locked --test e2e public_probes::public_probes_match_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e public_probes::public_probes_match_wekan_v13_65 -- --ignored --exact --nocapture
 $env:WEKAN_ATTACHMENT_E2E_URL = "http://localhost:3122"
-cargo test --locked --test e2e attachments::complete_attachment_flow_matches_wekan_v13_28 -- --ignored --exact --nocapture
+cargo test --locked --test e2e attachments::complete_attachment_flow_matches_wekan_v13_65 -- --ignored --exact --nocapture
 docker compose down --volumes
 ```

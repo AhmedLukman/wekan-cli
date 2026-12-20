@@ -1,6 +1,6 @@
 # Copy and move
 
-These commands send one native Wekan v13.28 request. They execute directly and
+These commands send one native Wekan v13.65 request. They execute directly and
 support human or JSON output, named profiles, and the usual global options.
 
 ```console
@@ -48,21 +48,19 @@ JSON uses the standard `{ "ok": true, "data": ... }` envelope. Result fields are
 Human output reports the completed copy or move, subject to the accepted-request
 wording for cross-board list moves described below.
 
-Wekan v13.28 creates a new list for same-board list copies. Cross-board copies
+Wekan v13.65 creates a new list for same-board list copies. Cross-board copies
 can reuse a same-title destination list. Copying includes every source-list card
 across its swimlanes, and an omitted destination swimlane now uses native
 selection rules instead of the old missing-swimlane failure.
 
 Same-board list moves reposition the existing list and can change its stored
-swimlane ID. Cross-board moves retain the source list and ignore position.
+swimlane ID. Cross-board moves retain the source list. Wekan applies the requested
+position to the new or existing destination list.
 A populated cross-board list move transfers its cards to the destination list
 and returns the original list ID. A populated swimlane move transfers the
 swimlane and its cards, creating or reusing destination lists.
 
-A successful swimlane move also starts an unawaited insertion of a default
-swimlane whose ID is `<BOARD_ID>-default`, even when active swimlanes already
-exist. If that ID is absent, the extra lane appears with sort zero and may
-change the board's order after the response. Repeated moves reuse that ID.
+Moving an active swimlane within the same board preserves the lane count.
 
 Copies and moves may fail after partial changes. Errors preserve the server
 status and error details. The
@@ -75,5 +73,5 @@ attachment copying and create independently downloadable files. Live regressions
 start with an actual native upload and compare every copied file's bytes.
 
 Cross-board list moves report request acceptance and state that the source list
-is retained and position ignored. JSON returns scoped resource IDs; the CLI does
+is retained. JSON returns scoped resource IDs; the CLI does
 not add a shared warning envelope or post-verify completed writes.

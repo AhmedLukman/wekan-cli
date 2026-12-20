@@ -1,9 +1,9 @@
 use super::support::*;
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_LIST_E2E_URL"]
-async fn complete_list_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_LIST_E2E_URL"]
+async fn complete_list_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_LIST_E2E_URL")
-        .expect("set WEKAN_LIST_E2E_URL to a fresh isolated Wekan v13.28 server URL");
+        .expect("set WEKAN_LIST_E2E_URL to a fresh isolated Wekan v13.65 server URL");
     let canonical_server = ServerUrl::parse(&server)
         .expect("the live-test Wekan URL must be valid")
         .as_str()
@@ -331,43 +331,21 @@ async fn complete_list_lifecycle_matches_wekan_v13_28() {
     );
     assert_eq!(deleted.delete_mode, ListDeleteMode::Soft);
 
-    let CommandSuccess::ListShown(soft_deleted) = execute_live_list(
+    let missing = execute_live_list(
         &app,
         &server,
         &["get", "--board", &board.board_id, &created.list_id],
     )
     .await
-    .expect("Wekan must retain the soft-deleted list document") else {
-        panic!("expected list detail output")
-    };
-    assert!(soft_deleted.deleted_at.is_some());
-    let delete_batch_id = soft_deleted
-        .delete_batch_id
-        .expect("the soft-deleted list must identify its deletion batch");
-
-    let deleted_card = live_api_json(
-        &reqwest::Client::new(),
-        &canonical_server,
-        &token,
-        reqwest::Method::GET,
-        &format!(
-            "api/boards/{}/lists/{}/cards/{card_id}",
-            board.board_id, created.list_id
-        ),
-        None,
-    )
-    .await;
-    assert!(
-        deleted_card
-            .get("deletedAt")
-            .and_then(serde_json::Value::as_str)
-            .is_some(),
-        "the list delete must soft-delete its live card: {deleted_card}"
+    .unwrap_err();
+    assert_eq!(missing.details().http_status, Some(404));
+    let saved = crate::support::attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        "const w=db.getSiblingDB('wekan'),l=w.lists.findOne({_id:p.list}),c=w.cards.findOne({_id:p.card});print(JSON.stringify({list:l.deletedAt,card:c.deletedAt,batch:l.deleteBatchId,same:l.deleteBatchId===c.deleteBatchId}));",
+        &serde_json::json!({"list":created.list_id,"card":card_id}),
     );
-    assert_eq!(
-        deleted_card
-            .get("deleteBatchId")
-            .and_then(serde_json::Value::as_str),
-        Some(delete_batch_id.as_str())
-    );
+    assert!(saved["list"].is_string() && saved["card"].is_string());
+    assert!(saved["batch"].is_string());
+    assert_eq!(saved["same"], true);
 }

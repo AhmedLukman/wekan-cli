@@ -99,6 +99,15 @@ pub(super) async fn verify(
             "{canonical}api/boards/{board}/lists/{list}/cards/{id}"
         ))
         .bearer_auth(token)
+        .header(
+            reqwest::header::IF_MATCH,
+            format!(
+                r#""{}""#,
+                run(app, server, &["card", "get", id]).await["revision"]
+                    .as_str()
+                    .unwrap()
+            ),
+        )
         .json(&json!({"title":"Ignored archive title"}))
         .send()
         .await

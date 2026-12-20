@@ -44,6 +44,7 @@ pub struct MemberIntegrationDocument {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct AdministratorIntegrationDocument {
+    pub changed_fields: Option<Vec<String>>,
     #[serde(rename = "_id")]
     pub integration_id: String,
     pub enabled: bool,
@@ -84,11 +85,27 @@ pub struct IntegrationActivitiesResponse {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CreateIntegrationRequest {
+    #[serde(rename = "changedFields", skip_serializing_if = "Option::is_none")]
+    pub changed_fields: Option<Vec<String>>,
+    #[serde(
+        rename = "signingSecret",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_token"
+    )]
+    pub signing_secret: Option<SecretString>,
     pub url: String,
 }
 
 #[derive(Debug, Default, Serialize)]
 pub struct UpdateIntegrationRequest {
+    #[serde(rename = "changedFields", skip_serializing_if = "Option::is_none")]
+    pub changed_fields: Option<Vec<String>>,
+    #[serde(
+        rename = "signingSecret",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_token"
+    )]
+    pub signing_secret: Option<SecretString>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

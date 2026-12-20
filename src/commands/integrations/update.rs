@@ -4,18 +4,26 @@ use crate::{
         CommandSuccess, IntegrationSubmittedField as Field, IntegrationUpdateSuccess,
     },
     commands::authenticated::AuthenticatedContext,
-    credentials::{CredentialStore, SecretInputProvider},
+    credentials::{CredentialStore, SecretInputProvider, read_nonempty_secret},
     error::AppError,
     redaction::Redactor,
 };
 use clap::Args;
-use secrecy::{ExposeSecret, SecretString};
+use secrecy::SecretString;
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Activity flags replace the complete subscription array. Empty updates send {}. Wekan writes fields sequentially and can retain earlier writes after a later failure."
+    after_help = "Activity flags replace the complete subscription array. Empty updates send {}. An omitted filter or secret is left unchanged."
 )]
 pub struct UpdateArgs {
+    #[command(flatten)]
+    webhook: super::WebhookOptions,
+    /// Remove the webhook signing secret.
+    #[arg(long, conflicts_with = "signing_secret_stdin")]
+    clear_signing_secret: bool,
+    /// Deliver every subscribed activity without filtering changed fields.
+    #[arg(long, conflicts_with = "changed_fields")]
+    clear_changed_fields: bool,
     #[command(flatten)]
     target: super::Target,
     /// Explicit enabled state: true or false.
@@ -28,7 +36,7 @@ pub struct UpdateArgs {
     #[arg(long)]
     url: Option<String>,
     /// Read a token from UTF-8 stdin, removing one final LF or CRLF.
-    #[arg(long, conflicts_with = "clear_token")]
+    #[arg(long, conflicts_with_all = ["clear_token","signing_secret_stdin"])]
     token_stdin: bool,
     /// Send an empty token string to clear the optional token.
     #[arg(long)]
@@ -59,24 +67,22 @@ pub(super) async fn execute(
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(factory, store)?;
     let token = if args.token_stdin {
-        let raw = secrets.read_raw_secret()?;
-        let value = raw.expose_secret();
-        let value = value
-            .strip_suffix("\r\n")
-            .or_else(|| value.strip_suffix('\n'))
-            .unwrap_or(value);
-        if value.is_empty() {
-            return Err(AppError::invalid_input(
-                "token stdin must not be empty; use --clear-token to clear the token; no request was sent",
-            ));
-        }
-        Some(SecretString::from(value.to_owned()))
+        Some(read_nonempty_secret(
+            secrets,
+            "token stdin must not be empty; no request was sent",
+        )?)
     } else if args.clear_token {
         Some(SecretString::from(String::new()))
     } else {
         None
     };
     let request = UpdateIntegrationRequest {
+        signing_secret: if args.clear_signing_secret {
+            Some(SecretString::from(String::new()))
+        } else {
+            args.webhook.signing_secret(secrets)?
+        },
+        changed_fields: args.webhook.filters(args.clear_changed_fields),
         enabled: args.enabled,
         title: args.title,
         url: args.url,
@@ -101,6 +107,8 @@ pub(super) async fn execute(
         (request.title.is_some(), Field::Title),
         (request.url.is_some(), Field::Url),
         (request.token.is_some(), Field::Token),
+        (request.signing_secret.is_some(), Field::SigningSecret),
+        (request.changed_fields.is_some(), Field::ChangedFields),
         (request.activities.is_some(), Field::Activities),
         (
             request.notification_delivery.is_some(),
@@ -112,6 +120,9 @@ pub(super) async fn execute(
         }
     }
     let mut redactor = Redactor::with_secret(context.record().token());
+    if let Some(secret) = &request.signing_secret {
+        redactor = redactor.and_secret(secret);
+    }
     if let Some(token) = &request.token {
         redactor = redactor.and_secret(token);
     }

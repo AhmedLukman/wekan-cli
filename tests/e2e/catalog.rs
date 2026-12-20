@@ -69,9 +69,245 @@ fn archive(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
     files
 }
 
+async fn verify_jira_metadata(
+    app: &LiveApp,
+    server: &str,
+    board: &str,
+    input: &Value,
+    detail: &Value,
+    native: &Value,
+    export: &Value,
+) {
+    let labels = run(app, server, &["board", "label", "list", "--board", board])
+        .await
+        .unwrap();
+    assert_eq!(labels["labels"], detail["labels"]);
+    run(app, server, &["board", "member", "list", "--board", board])
+        .await
+        .unwrap();
+    let component = |labels: &Value| {
+        labels
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == "Search")
+            .unwrap()
+            .clone()
+    };
+    let stored = component(&detail["labels"]);
+    assert_eq!(stored["jira_component"]["lead_display_name"], "Lead");
+    assert_eq!(stored["jira_component"]["is_assignee_type_valid"], false);
+    let mut metadata = input["jiraProjectComponents"][0].clone();
+    metadata.as_object_mut().unwrap().remove("name");
+    assert_eq!(component(&native["labels"])["jiraComponent"], metadata);
+    assert_eq!(
+        export["jiraProjectComponents"],
+        input["jiraProjectComponents"]
+    );
+
+    let issues = export["issues"].as_array().unwrap();
+    let issue = issues
+        .iter()
+        .find(|i| i["fields"]["summary"] == "[META-1] Imported issue")
+        .unwrap();
+    assert_eq!(issue["changelog"], input["issues"][0]["changelog"]);
+    let fields = &issue["fields"];
+    assert_eq!(fields["priority"], json!({"name":"High","id":"20"}));
+    assert_eq!(fields["components"], json!([{"name":"Search","id":"11"}]));
+    for name in [
+        "resolution",
+        "creator",
+        "votes",
+        "watches",
+        "progress",
+        "aggregateprogress",
+        "aggregatetimeoriginalestimate",
+        "aggregatetimeestimate",
+        "aggregatetimespent",
+        "statuscategorychangedate",
+    ] {
+        assert_eq!(fields[name], input["issues"][0]["fields"][name], "{name}");
+    }
+    assert_eq!(fields["worklog"]["worklogs"][0]["timeSpentSeconds"], 3600);
+    let plain = issues
+        .iter()
+        .find(|i| i["fields"]["summary"] == "[META-2] No web links")
+        .unwrap();
+    assert!(plain.get("changelog").is_none());
+    assert!(plain["fields"].get("worklog").is_none());
+
+    let project: Value = serde_json::from_slice(
+        &artifact(
+            app,
+            server,
+            &["board", "export", board, "--format", "openproject"],
+        )
+        .await,
+    )
+    .unwrap();
+    let elements = project["_embedded"]["elements"].as_array().unwrap();
+    let task = elements
+        .iter()
+        .find(|e| e["subject"] == fields["summary"])
+        .unwrap();
+    assert_eq!(task["_links"]["priority"], json!({"title":"High"}));
+    assert!(
+        elements
+            .iter()
+            .any(|e| e.pointer("/_links/priority").is_none())
+    );
+    assert_eq!(
+        task["_embedded"]["timeEntries"],
+        json!([{
+            "_type":"TimeEntry","hours":"PT1H","spentOn":"2026-12-15","comment":{"raw":"Worked"}
+        }])
+    );
+    assert!(
+        elements
+            .iter()
+            .any(|e| e.pointer("/_embedded/timeEntries").is_none())
+    );
+}
+
+async fn verify_project_imports(app: &LiveApp, server: &str, directory: &Path) {
+    let jira: Value = serde_json::from_str(include_str!(
+        "../fixtures/requests/imports/v13.65/jira-project.json"
+    ))
+    .unwrap();
+    let mut lists: Value = serde_json::from_str(include_str!(
+        "../fixtures/requests/imports/v13.65/mslistsapi.json"
+    ))
+    .unwrap();
+    lists["siteUrl"] = json!("https://sample.sharepoint.com/sites/Imported");
+    lists["id"] = json!("02abb988-40fe-4cbf-94c1-22222abcde13");
+    for (source, input) in [("jira", jira), ("mslistsapi", lists)] {
+        let path = directory.join(format!("{source}-metadata.json"));
+        fs::write(&path, input.to_string()).unwrap();
+        let imported = run(
+            app,
+            server,
+            &[
+                "board",
+                "import",
+                path.to_str().unwrap(),
+                "--source",
+                source,
+            ],
+        )
+        .await
+        .unwrap();
+        let board = imported["board_id"].as_str().unwrap();
+        let detail = run(app, server, &["board", "get", board]).await.unwrap();
+        assert!(detail["revision"].is_string());
+        let native: Value = serde_json::from_slice(
+            &artifact(app, server, &["board", "export", board, "--format", "json"]).await,
+        )
+        .unwrap();
+        if source == "jira" {
+            let identity = &detail["jira_project_identity"];
+            assert_eq!(identity["key"], "META");
+            assert_eq!(identity["issue_types"][0]["scope"]["project"]["id"], "108");
+            assert_eq!(identity["roles"][0]["role_configurable"], true);
+            assert_eq!(
+                detail["jira_project_statuses"][0]["issue_type_name"],
+                "Task"
+            );
+            assert!(detail["import_sync_source"].is_null());
+            let export: Value = serde_json::from_slice(
+                &artifact(app, server, &["board", "export", board, "--format", "jira"]).await,
+            )
+            .unwrap();
+            assert_eq!(
+                native["jiraProjectIdentity"],
+                input["board"]["projectIdentity"]
+            );
+            assert_eq!(
+                export["board"]["projectIdentity"],
+                native["jiraProjectIdentity"]
+            );
+            for document in [&export, &native] {
+                assert_eq!(
+                    document["jiraProjectStatuses"],
+                    input["jiraProjectStatuses"]
+                );
+            }
+            let issues = export["issues"].as_array().unwrap();
+            verify_jira_metadata(app, server, board, &input, &detail, &native, &export).await;
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue["remotelinks"] == input["issues"][0]["remotelinks"])
+            );
+            assert!(
+                issues
+                    .iter()
+                    .any(|issue| issue.get("remotelinks").is_none())
+            );
+            let cards = native["cards"].as_array().unwrap();
+            assert_eq!(cards.len(), 2);
+            for card in cards {
+                let id = card["_id"].as_str().unwrap();
+                let list = card["listId"].as_str().unwrap();
+                let links = if card["title"] == "[META-1] Imported issue" {
+                    json!([{"url":"https://example.org/document","title":"Document","summary":"Read me","relationship":"links to"}])
+                } else {
+                    assert_eq!(card["title"], "[META-2] No web links");
+                    assert!(card.get("jiraRemoteLinks").is_none());
+                    Value::Null
+                };
+                assert_eq!(card["jiraRemoteLinks"], links);
+                if links.is_null() {
+                    assert!(card.get("jiraIssueHistory").is_none());
+                } else {
+                    assert_eq!(
+                        card["jiraIssueHistory"][0]["changes"],
+                        input["issues"][0]["changelog"]["histories"][0]["items"]
+                    );
+                }
+                for args in [
+                    vec!["card", "get", id],
+                    vec!["card", "get", id, "--board", board, "--list", list],
+                ] {
+                    let stored = run(app, server, &args).await.unwrap();
+                    assert!(stored["revision"].is_string());
+                    assert_eq!(stored["jira_remote_links"], links);
+                    let history = &stored["jira_issue_history"];
+                    if links.is_null() {
+                        assert_eq!(stored.get("jira_issue_history"), Some(&Value::Null));
+                    } else {
+                        assert_eq!(history[0]["author"], "Reporter");
+                        assert_eq!(history[0]["changes"][0]["from_string"], "Open");
+                        assert_eq!(history[0]["changes"][0]["field_type"], "jira");
+                        assert_eq!(history[1]["id"], "13");
+                        assert!(history[1]["created"].is_null());
+                    }
+                }
+            }
+        } else {
+            assert!(detail["jira_project_identity"].is_null());
+            assert!(detail["jira_project_statuses"].is_null());
+            assert_eq!(
+                detail["import_sync_source"],
+                json!({
+                    "type":source, "url":input["siteUrl"], "project_key":input["id"]
+                })
+            );
+            assert_eq!(
+                native["importSyncSource"],
+                json!({
+                    "type":source, "url":input["siteUrl"], "projectKey":input["id"]
+                })
+            );
+        }
+        run(app, server, &["board", "delete", board, "--yes"])
+            .await
+            .unwrap();
+    }
+}
+
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_CATALOG_E2E_URL"]
-async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_CATALOG_E2E_URL"]
+async fn every_native_import_export_and_chart_format_matches_wekan_v13_65() {
     let server =
         env::var("WEKAN_CATALOG_E2E_URL").expect("set WEKAN_CATALOG_E2E_URL to an isolated stack");
     // Mass export selects the caller's memberships even when boards are public.
@@ -113,6 +349,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
     )
     .await
     .unwrap();
+    verify_project_imports(&app, &server, directory.path()).await;
     let made = run(
         &app,
         &server,
@@ -214,7 +451,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
     assert_eq!(mass_formats.len(), 71);
     for (index, format) in mass_formats.into_iter().enumerate() {
         if matches!(format.as_str(), "csv" | "scsv" | "tsv") {
-            // W12-003: each delimited export identifies its skipped board in the archive.
+            // Verify exported rows as an ordinary board member.
             let token = app
                 .credential_store()
                 .credential
@@ -242,8 +479,8 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
             .await;
             let files = archive(&bytes);
             assert_eq!(files.len(), 1);
-            let skipped = std::str::from_utf8(files.get("skipped.txt").unwrap()).unwrap();
-            assert!(skipped.contains("Import/export non-plain object at /lists/0"));
+            let report = std::str::from_utf8(files.values().next().unwrap()).unwrap();
+            assert!(report.contains("Catalog card"), "{format}: {report}");
             continue;
         }
         let bytes = artifact(
@@ -266,7 +503,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
     }
 
     let sources = choices(&["board", "import"], "source");
-    assert_eq!(sources.len(), 85);
+    assert_eq!(sources.len(), 106);
     assert_eq!(sources, choices(&["board", "import-upload"], "source"));
     for source in sources {
         let format = match source.as_str() {
@@ -284,7 +521,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
             _ => "json",
         };
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/requests/imports/v13.28")
+            .join("tests/fixtures/requests/imports/v13.65")
             .join(format!("{source}.{extension}"));
         let file = exported.get(format).unwrap_or(&fixture);
         let mut args = vec![
@@ -319,8 +556,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
         );
         assert_eq!(uploaded["upload_id"].as_str().unwrap().len(), 32);
         if matches!(source.as_str(), "telegram" | "discord") {
-            // W13-002: the source registry advertises ZIP, but the import shape check
-            // rejects the wrapper before the source-specific archive reader runs.
+            // ZIP and plain JSON are both valid for these sources.
             let zip = fixture.with_extension("zip");
             let archive = zip.to_str().unwrap();
             let staged = run(
@@ -334,50 +570,50 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
                 staged["size"].as_u64(),
                 Some(fs::metadata(&zip).unwrap().len())
             );
-            let rejected = run(
+            let archive_result = run(
                 &app,
                 &server,
                 &["board", "import", archive, "--source", &source],
             )
             .await
-            .expect_err("the native import guard rejects this ZIP");
-            assert_eq!(rejected.details().http_status, Some(500), "{source}");
+            .unwrap();
+            let imported = archive_result["board_id"].as_str().unwrap();
+            let cards = run(&app, &server, &["card", "list", "--board", imported])
+                .await
+                .unwrap();
+            assert!(!cards["cards"].as_array().unwrap().is_empty());
+            run(&app, &server, &["board", "delete", imported, "--yes"])
+                .await
+                .unwrap();
         }
         let result = run(&app, &server, &args).await;
-        if matches!(source.as_str(), "wordpress" | "blogger") {
-            // The server sanitizes the WXR/Atom source before parsing the XML.
-            let error = result.expect_err("the tagged website importer rejects its own XML export");
-            assert_eq!(error.details().http_status, Some(500));
-            continue;
-        }
         let result = result.unwrap_or_else(|e| panic!("{source}: {e:?}"));
         let imported = result["board_id"].as_str().unwrap();
         let detail = run(&app, &server, &["board", "get", imported])
             .await
             .unwrap();
         assert_eq!(detail["board_id"], imported);
-        let saved = fixture_command(
-            "mongodb",
-            "mongosh",
-            "const w=db.getSiblingDB('wekan');print(JSON.stringify({cards:w.cards.find({boardId:p.board},{title:1}).toArray(),lists:w.lists.countDocuments({boardId:p.board})}));",
-            &json!({"board":imported}),
+        let saved = run(&app, &server, &["card", "list", "--board", imported])
+            .await
+            .unwrap();
+        let lists = run(&app, &server, &["list", "list", "--board", imported])
+            .await
+            .unwrap();
+        assert!(
+            !lists["lists"].as_array().unwrap().is_empty(),
+            "{source}: {lists}"
         );
-        assert!(saved["lists"].as_u64().unwrap() > 0, "{source}: {saved}");
         assert!(
             saved["cards"].as_array().unwrap().iter().any(|c| {
                 let title = c["title"].as_str().unwrap();
-                if source == "jira" {
-                    title.starts_with('[') && title.ends_with("] Catalog card")
-                } else {
-                    title
-                        == match source.as_str() {
-                            "ical" => "Catalog card (due)",
-                            "slack" | "rocketchat" => "#catalog-card",
-                            "sandstormsandchat" => "Catalog board",
-                            "htmlsite" => "index",
-                            _ => "Catalog card",
-                        }
-                }
+                title
+                    == match source.as_str() {
+                        "ical" => "Catalog card (due)",
+                        "slack" | "rocketchat" => "#catalog-card",
+                        "sandstormsandchat" => "Catalog board",
+                        "htmlsite" => "index",
+                        _ => "Catalog card",
+                    }
             }),
             "{source}: {saved}"
         );
@@ -388,7 +624,7 @@ async fn every_native_import_export_and_chart_format_matches_wekan_v13_28() {
 
     // Source-normalized native Scrum metadata, including snapshots and daily history.
     let mut transfer: Value = serde_json::from_str(include_str!(
-        "../fixtures/responses/exports/v13.28/scrum-transfer.json"
+        "../fixtures/responses/exports/v13.65/scrum-transfer.json"
     ))
     .unwrap();
     let mut serialized = serde_json::to_string(&transfer).unwrap();

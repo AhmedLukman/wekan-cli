@@ -8,11 +8,55 @@ pub struct CustomFieldSummary {
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct CustomFieldDropdownItem {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_parent_href: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_short: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_unweighted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_weight: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_href: Option<String>,
     pub item_id: String,
     pub name: String,
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct CustomFieldSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_date_only: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_cascade: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_labels: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_source_field_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_single_line: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_rich_text: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_url: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jira_date_time: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_choice_binding: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_empty_choice_resource: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_comment_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_date_only: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_derived_date: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_scalar_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_link: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_project_formattable: Option<bool>,
     pub jira_time_field: Option<String>,
     pub jira_estimate_field_id: Option<String>,
     pub jira_estimate_unit: Option<String>,

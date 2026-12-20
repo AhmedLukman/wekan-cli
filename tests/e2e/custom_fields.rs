@@ -18,7 +18,14 @@ impl Target<'_> {
         argv.extend_from_slice(args);
         argv.extend(["--board", self.board]);
         // Keep root dispatch off the stack across the nested field/item helpers.
-        Box::pin(self.app.execute(Cli::try_parse_from(argv).unwrap().command)).await
+        Box::pin(
+            self.app.execute(
+                crate::support::live::parse(self.app.credential_store(), self.server, &argv)
+                    .await
+                    .command,
+            ),
+        )
+        .await
     }
     async fn field(&self, args: &[&str]) -> Result<CommandSuccess, AppError> {
         let mut argv = vec!["custom-field"];
@@ -51,7 +58,12 @@ impl Target<'_> {
         };
         *detail
     }
-    async fn find(&self, field: &str, value: &str) -> Vec<wekan_cli::command_result::CardDetail> {
+    async fn find(
+        &self,
+        field: &str,
+        value: &str,
+    ) -> Vec<wekan_cli::command_result::CardDetail<wekan_cli::client::cards::StoredAssigneeEffort>>
+    {
         let CommandSuccess::CardCustomFieldQuery(result) = self
             .run(&[
                 "card",
@@ -118,10 +130,10 @@ fn assert_missing_definition_metadata(error: &AppError) {
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_CUSTOM_FIELD_E2E_URL"]
-async fn complete_custom_field_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_CUSTOM_FIELD_E2E_URL"]
+async fn complete_custom_field_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_CUSTOM_FIELD_E2E_URL")
-        .expect("set WEKAN_CUSTOM_FIELD_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_CUSTOM_FIELD_E2E_URL to an isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -763,7 +775,7 @@ async fn complete_custom_field_lifecycle_matches_wekan_v13_28() {
         .unwrap();
     assert_eq!(target.find(text, "b").await.len(), 1);
     let before = target.card_detail().await.custom_fields;
-    target
+    let error = target
         .card(&[
             "set-custom-field",
             target.card,
@@ -773,7 +785,8 @@ async fn complete_custom_field_lifecycle_matches_wekan_v13_28() {
             "Ignored",
         ])
         .await
-        .unwrap();
+        .unwrap_err();
+    assert_eq!(error.details().http_status, Some(409));
     assert_eq!(target.card_detail().await.custom_fields, before);
     for (input, stored) in [
         (r#"{"x":true}"#, json!("")),
@@ -1048,7 +1061,16 @@ async fn complete_custom_field_lifecycle_matches_wekan_v13_28() {
             ],
             vec!["custom-field", "delete", role_field, "--yes"],
         ] {
-            let result = role_target.run(&args).await;
+            // Some roles can write but cannot read the revision themselves.
+            let result = if args.starts_with(&["card", "set-custom-field"]) {
+                let current = target.card_detail().await;
+                let revision = serde_json::to_value(current.revision).unwrap();
+                role_target
+                    .run(&[&args[..], &["--revision", revision.as_str().unwrap()]].concat())
+                    .await
+            } else {
+                role_target.run(&args).await
+            };
             if matches!(role, "normal" | "nocomments") {
                 result.unwrap();
             } else {

@@ -125,8 +125,8 @@ async fn board(app: &LiveApp, server: &str) -> (String, String, String, String) 
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_IMPORT_E2E_URL"]
-async fn complete_import_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_IMPORT_E2E_URL"]
+async fn complete_import_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_IMPORT_E2E_URL")
         .expect("set WEKAN_IMPORT_E2E_URL to a fresh isolated stack");
     let nonce = SystemTime::now()
@@ -331,17 +331,33 @@ async fn complete_import_lifecycle_matches_wekan_v13_28() {
         "swimlane",
         "list",
         "card",
+        "sync-",
+        "sync-replacement-",
         "checklist",
         "combined",
         "fields",
     ] {
         let (b, s, l, c) = board(&app, &server).await;
         imported_boards.push(b.clone());
+        let synchronized = scope.starts_with("sync-");
+        let c = if synchronized {
+            let synced = format!("{scope}{}", "ab09".repeat(16));
+            mongo(
+                "const cards=db.getSiblingDB('wekan').cards;
+                 const original=cards.findOne({_id:p.id});
+                 cards.insertOne({...original,_id:p.synced});
+                 print('{}');",
+                &json!({"id":c,"synced":synced}),
+            );
+            synced
+        } else {
+            c
+        };
         let mut args = vec!["board", "import-zip", zip.to_str().unwrap(), "--board", &b];
         match scope {
             "swimlane" => args.extend(["--swimlane", &s]),
             "list" => args.extend(["--list", &l]),
-            "card" => args.extend(["--card", &c]),
+            "card" | "sync-" | "sync-replacement-" => args.extend(["--card", &c]),
             "checklist" => args.extend(["--checklist", "ignored"]),
             "combined" => args.extend([
                 "--card",
@@ -359,23 +375,19 @@ async fn complete_import_lifecycle_matches_wekan_v13_28() {
         let CommandSuccess::ZipImported(result) = run(&app, &server, &args).await.unwrap() else {
             panic!("ZIP")
         };
+        let card_scope = synchronized || matches!(scope, "card" | "combined");
+        if card_scope {
+            assert_eq!(result.card_id.as_deref(), Some(c.as_str()));
+        }
         assert_eq!(result.counts.cards, 1, "{scope}");
         assert_eq!(
             result.counts.swimlanes,
-            if matches!(scope, "list" | "card" | "combined") {
-                0
-            } else {
-                1
-            },
+            if scope == "list" || card_scope { 0 } else { 1 },
             "{scope}"
         );
         assert_eq!(
             result.counts.lists,
-            if matches!(scope, "card" | "combined") {
-                0
-            } else {
-                1
-            },
+            if card_scope { 0 } else { 1 },
             "{scope}"
         );
         assert_eq!(
@@ -390,7 +402,11 @@ async fn complete_import_lifecycle_matches_wekan_v13_28() {
         );
         assert_eq!(result.counts.attachments, 0);
         let saved = stored(&b);
-        assert_eq!(saved["cards"].as_array().unwrap().len(), 2, "{scope}");
+        assert_eq!(
+            saved["cards"].as_array().unwrap().len(),
+            2 + usize::from(synchronized),
+            "{scope}"
+        );
         assert_eq!(
             saved["lists"].as_array().unwrap().len() as u64,
             1 + result.counts.lists,
@@ -423,7 +439,7 @@ async fn complete_import_lifecycle_matches_wekan_v13_28() {
             .find(|c| c["title"] == "Imported card")
             .unwrap();
         assert_eq!(imported["description"], "Details");
-        if matches!(scope, "card" | "combined") {
+        if card_scope {
             assert_eq!(imported["listId"], l);
             assert_eq!(imported["swimlaneId"], s);
         }

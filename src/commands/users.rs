@@ -5,6 +5,7 @@ mod current;
 mod delete;
 mod disable_login;
 mod enable_login;
+mod export;
 mod get;
 mod list;
 mod take_ownership;
@@ -38,6 +39,8 @@ pub struct UserArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum UserCommand {
+    /// Download personal data as a ZIP archive.
+    Export(export::ExportArgs),
     /// Create or revoke user API tokens (site admin only).
     Token(token::TokenArgs),
     /// Show the currently authenticated Wekan user.
@@ -82,6 +85,7 @@ pub(crate) async fn dispatch(
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     match command {
+        UserCommand::Export(args) => export::execute(args, client_factory, credential_store).await,
         UserCommand::Token(args) => {
             token::dispatch(
                 args.command,
@@ -132,6 +136,8 @@ fn user_detail(user: UserRecord) -> UserDetail {
         feature_preview: user.feature_preview,
         inactivity_clock_start: user.inactivity_clock_start,
         login_disabled_reason: user.login_disabled_reason,
+        login_disabled_at: user.login_disabled_at,
+        legal_acceptances: user.legal_acceptances,
         anonymized: user.anonymized,
         anonymized_at: user.anonymized_at,
 

@@ -1,10 +1,10 @@
 # Using Wekan CLI from an agent
 
 This guide is bundled with the installed `wekan` executable, which targets
-**Wekan v13.28 exactly**. Reading guidance is offline and needs no source
+**Wekan v13.65 exactly**. Reading guidance is offline and needs no source
 checkout, profile, or credentials.
 
-Wekan v13.28 has known upstream defects. Unexpected errors, incomplete results,
+Wekan v13.65 has known upstream defects. Unexpected errors, incomplete results,
 or inconsistent behavior may come from the server. Check the relevant command
 guide and report uncertainty before retrying mutations or attempting workarounds.
 
@@ -70,6 +70,12 @@ wekan --profile work --output json card create --board BOARD_ID --list LIST_ID -
 Card creation needs a swimlane ID even when the board appears to have one lane.
 Preserve parent scope IDs for later operations. Read [card behavior](cards.md)
 for differences between scoped reads and ID-only lookup.
+
+For edits that require `--revision`, read the matching resource first. Keep
+the revision as a decimal string. If Wekan returns HTTP 412, read the current
+state and review the intervening changes before retrying. The
+[agent contract](agent-contract.md) lists the affected commands and response
+fields.
 
 ## Interpret output and failures
 

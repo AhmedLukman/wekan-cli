@@ -32,6 +32,21 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     ("allowsComments", "allows_comments", "--allows-comments"),
     (
+        "allowsMinicardMenu",
+        "allows_minicard_menu",
+        "--allows-minicard-menu",
+    ),
+    (
+        "showCardAvatarFullNames",
+        "show_card_avatar_full_names",
+        "--show-card-avatar-full-names",
+    ),
+    (
+        "showMinicardAvatarFullNames",
+        "show_minicard_avatar_full_names",
+        "--show-minicard-avatar-full-names",
+    ),
+    (
         "allowsDescriptionTitle",
         "allows_description_title",
         "--allows-description-title",
@@ -606,10 +621,10 @@ async fn wait_for_domains(app: &LiveApp, server: &str, board: &str, expected: &V
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_BOARD_SETTINGS_E2E_URL"]
-async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_BOARD_SETTINGS_E2E_URL"]
+async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_BOARD_SETTINGS_E2E_URL")
-        .expect("set WEKAN_BOARD_SETTINGS_E2E_URL to a fresh isolated v13.28 stack");
+        .expect("set WEKAN_BOARD_SETTINGS_E2E_URL to a fresh isolated v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -680,7 +695,7 @@ async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28() {
     let baseline = run(&app, &server, &["card-settings", "get", "--board", &board])
         .await
         .unwrap();
-    assert_eq!(baseline["settings"].as_object().unwrap().len(), 124);
+    assert_eq!(baseline["settings"].as_object().unwrap().len(), 127);
     let saved = stored_board(&board);
     for (wire, snake, _) in FIELDS {
         assert_eq!(baseline["settings"][*snake], saved[*wire], "{wire}");
@@ -696,11 +711,11 @@ async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28() {
         ];
         let mut expected = serde_json::Map::new();
         for (i, (wire, snake, flag)) in FIELDS.iter().enumerate() {
-            let value = if !(44..47).contains(&i) {
+            let value = if !wire.starts_with("cardAgingDays") {
                 json!((i + pass) % 2 == 0)
-            } else if i == 44 {
+            } else if *wire == "cardAgingDays1" {
                 json!(0)
-            } else if i == 45 {
+            } else if *wire == "cardAgingDays2" {
                 json!(28)
             } else {
                 json!(9_007_199_254_740_991_u64)
@@ -710,7 +725,7 @@ async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28() {
         }
         let argv: Vec<_> = args.iter().map(String::as_str).collect();
         let output = run(&owner, &server, &argv).await.unwrap();
-        assert_eq!(output["submitted_fields"].as_array().unwrap().len(), 124);
+        assert_eq!(output["submitted_fields"].as_array().unwrap().len(), 127);
         let saved = stored_board(&board);
         for (wire, entry) in expected {
             assert_eq!(saved[&wire], entry["value"], "{wire}");
@@ -832,41 +847,40 @@ async fn complete_board_settings_and_domain_lifecycle_matches_wekan_v13_28() {
         assert_eq!(denied.details().wekan_status_code, None);
     }
 
-    // REST cannot seed sharing: setBoardDomains receives no DDP user identity.
-    // Seed only this isolated test's board, then read through the production strict decoder.
-    let domains = json!([{"domain":"example.test","isActive":true},{"domain":"inactive.test","isActive":false}]);
-    seed_board(&board, json!({"$set":{"domains":domains}}));
-    let expected = json!([{"domain":"example.test","is_active":true},{"domain":"inactive.test","is_active":false}]);
-    wait_for_domains(&app, &server, &board, &expected).await;
+    // Both site and board administrators can now edit domains over REST.
+    let domains = json!([{"domain":"example.test","isActive":true}]);
     for user in [&app, &owner] {
-        for (action, domain) in [
-            ("add", " New.Example.test "),
-            ("remove", " EXAMPLE.test "),
-            ("add", "example.test"),
+        for (action, domain, expected) in [
+            (
+                "add",
+                " EXAMPLE.test ",
+                json!([{"domain":"example.test","is_active":true}]),
+            ),
+            (
+                "add",
+                "example.test",
+                json!([{"domain":"example.test","is_active":true}]),
+            ),
+            ("remove", " EXAMPLE.test ", json!([])),
         ] {
-            let error = run(
+            let result = run(
                 user,
                 &server,
                 &["domain", action, domain, "--board", &board],
             )
             .await
-            .unwrap_err();
-            assert_eq!(error.code(), ErrorCode::ServerError, "{error:?}");
-            assert_eq!(error.exit_code() as u8, 5);
-            assert_eq!(error.details().http_status, Some(500));
-            assert_eq!(
-                error.details().server_error.as_deref(),
-                Some("Internal server error")
-            );
-            assert_eq!(stored_board(&board)["domains"], domains);
-            assert_eq!(
-                run(&app, &server, &["domain", "list", "--board", &board])
-                    .await
-                    .unwrap()["domains"],
-                expected
-            );
+            .unwrap();
+            assert_eq!(result["domains"], expected);
+            wait_for_domains(&app, &server, &board, &expected).await;
         }
     }
+    run(
+        &app,
+        &server,
+        &["domain", "add", "example.test", "--board", &board],
+    )
+    .await
+    .unwrap();
     let missing = run(
         &app,
         &server,

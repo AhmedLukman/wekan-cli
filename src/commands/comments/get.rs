@@ -58,6 +58,8 @@ pub(super) async fn execute(
 
 fn comment_detail(comment: CommentDocument) -> CommentDetail {
     CommentDetail {
+        open_project_journal: comment.open_project_journal,
+        open_project_activity_detail_lengths: comment.open_project_activity_detail_lengths,
         comment_id: comment.comment_id,
         board_id: comment.board_id,
         card_id: comment.card_id,
@@ -67,5 +69,14 @@ fn comment_detail(comment: CommentDocument) -> CommentDetail {
         modified_at: comment.modified_at,
         author_id: comment.author_id,
         sync_comment_id: comment.sync_comment_id,
+        open_project_comment_send_started_at: comment.open_project_comment_send_started_at,
+        open_project_sent_comment_id: comment.open_project_sent_comment_id,
+        jira_comment_send_started_at: comment.jira_comment_send_started_at,
+        jira_comment_delivery_id: comment.jira_comment_delivery_id,
+        jira_sent_comment_id: comment.jira_sent_comment_id,
+        planka_comment_send_started_at: comment.planka_comment_send_started_at,
+        planka_sent_comment_id: comment.planka_sent_comment_id,
+        planka_comment_sent_baseline: comment.planka_comment_sent_baseline,
+        todoist_send_started_at: comment.todoist_send_started_at,
     }
 }

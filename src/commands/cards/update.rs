@@ -9,7 +9,7 @@ use crate::{
         client_error::{map_client_error_with_not_found, protocol_error_details},
     },
     credentials::CredentialStore,
-    error::{AppError, ErrorCode},
+    error::{AppError, ErrorCode, ErrorDetails},
     exit_code::StableExitCode,
     redaction::Redactor,
 };
@@ -17,6 +17,7 @@ use crate::{
 use super::{date_input, non_empty};
 use crate::client::cards::{
     CardCustomFieldInput, CardLocationInput, CardPokerInput, CardStickerInput, CardVoteInput,
+    UpdateCardError,
 };
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -25,11 +26,11 @@ pub struct JsonArray<T>(pub Vec<T>);
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Set at least one field. Set and clear forms of the same field conflict.\n\nExample:\n  wekan card update card-id --board board-id --list list-id --title \"Plan next release\""
+    after_help = "Set at least one field. Set and clear forms of the same field conflict.\n\nExample:\n  wekan card update card-id --board board-id --list list-id --revision 123 --title \"Plan next release\""
 )]
 #[command(
     next_help_heading = "Fields",
-    override_usage = "wekan card update <CARD_ID> --board <BOARD_ID> --list <LIST_ID> <FIELDS> [OPTIONS]"
+    override_usage = "wekan card update <CARD_ID> --board <BOARD_ID> --list <LIST_ID> --revision <REVISION> <FIELDS> [OPTIONS]"
 )]
 #[command(group(
     ArgGroup::new("updates")
@@ -46,6 +47,9 @@ pub struct JsonArray<T>(pub Vec<T>);
         ])
 ))]
 pub struct UpdateArgs {
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
@@ -220,7 +224,7 @@ pub(super) async fn execute(
             .sort
             .map(|value| Number::from_f64(value).expect("the parser rejects non-finite numbers")),
         parent_id: args.parent_id,
-        description: args.description,
+        description: args.description.map(Some),
         color: args.color,
         label_ids: args.labels.map(|value| value.0).or_else(|| {
             replacement(args.label_ids, args.clear_labels)
@@ -228,16 +232,16 @@ pub(super) async fn execute(
         }),
         requested_by: args.requested_by,
         assigned_by: args.assigned_by,
-        received_at: date_value(args.received_at, args.clear_received_at),
-        start_at: date_value(args.start_at, args.clear_start_at),
-        due_at: date_value(args.due_at, args.clear_due_at),
-        end_at: date_value(args.end_at, args.clear_end_at),
+        received_at: date_value(args.received_at, args.clear_received_at).map(Some),
+        start_at: date_value(args.start_at, args.clear_start_at).map(Some),
+        due_at: date_value(args.due_at, args.clear_due_at).map(Some),
+        end_at: date_value(args.end_at, args.clear_end_at).map(Some),
         spent_time: args
             .spent_time
             .map(|value| Number::from_f64(value).expect("the parser rejects non-finite numbers")),
         is_over_time: args.is_over_time,
-        members: replacement(args.members, args.clear_members),
-        assignees: replacement(args.assignees, args.clear_assignees),
+        members: replacement(args.members, args.clear_members).map(Some),
+        assignees: replacement(args.assignees, args.clear_assignees).map(Some),
         due_complete: args.due_complete,
         swimlane_id: args.swimlane_id,
         list_id: args.destination_list_id,
@@ -260,16 +264,32 @@ pub(super) async fn execute(
             &args.list_id,
             &args.card_id,
             &request,
+            &args.revision,
             context.record().token(),
         )
         .await
-        .map_err(|error| {
-            map_client_error_with_not_found(
+        .map_err(|error| match error {
+            UpdateCardError::Client(error) => map_client_error_with_not_found(
                 error,
                 &redactor,
                 "card update",
                 "the requested Wekan card was not found in that board list",
+            ),
+            UpdateCardError::EntryRequirements(error) => AppError::new(
+                ErrorCode::ServerError,
+                "the destination list requires additional card fields",
+                StableExitCode::Server,
             )
+            .with_details(ErrorDetails {
+                http_status: Some(422),
+                server_error: Some(redactor.redact(&error.error)),
+                server_code: Some(redactor.redact(&error.code)),
+                missing_fields: Some(super::redact_missing_fields(
+                    error.missing_fields,
+                    &redactor,
+                )),
+                ..ErrorDetails::default()
+            }),
         })?;
     if updated.card_id != args.card_id {
         let details = protocol_error_details(true);

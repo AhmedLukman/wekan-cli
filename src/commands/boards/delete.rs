@@ -8,7 +8,6 @@ use crate::{
     commands::{
         authenticated::AuthenticatedContext,
         client_error::{map_client_error, protocol_error_details},
-        credential_ops::{lock_credential_mutation, map_credential_load_error},
     },
     credentials::CredentialStore,
     error::{AppError, ErrorCode},
@@ -39,26 +38,7 @@ pub(super) async fn execute(
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(client_factory, credential_store)?;
-    let credential_mutation =
-        lock_credential_mutation(credential_store, context.credential_target())?;
-    let guarded_record = credential_mutation
-        .load()
-        .map_err(map_credential_load_error)?
-        .ok_or_else(|| {
-            AppError::new(
-                ErrorCode::CredentialNotFound,
-                "the credential used to prepare this request is no longer stored",
-                StableExitCode::Credential,
-            )
-        })?;
-    if !guarded_record.matches(context.record()) {
-        return Err(AppError::new(
-            ErrorCode::CredentialStoreFailed,
-            "the stored credential changed while preparing board deletion; no HTTP request was sent",
-            StableExitCode::Credential,
-        )
-        .with_credential_stored(true));
-    }
+    let credential_mutation = context.guard_deletion(credential_store, "board deletion")?;
     let request = ConfirmationRequest::new(
         DestructiveOperation::BoardDelete,
         format!(

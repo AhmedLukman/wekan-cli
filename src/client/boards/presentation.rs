@@ -29,6 +29,9 @@ pub struct StoredBoardViewVisibility {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct BoardViewSettings {
+    pub revision: crate::client::Revision,
+    pub auto_width: bool,
+    pub default_list_width: serde_json::Number,
     pub board_view_settings: BTreeMap<String, BoardViewVisibility>,
     pub default_public_board_view: String,
     pub default_private_board_view: String,
@@ -46,6 +49,10 @@ pub struct BoardViewVisibilityPatch {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateBoardViewSettingsRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_width: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_list_width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board_view_settings: Option<BTreeMap<String, BoardViewVisibilityPatch>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,12 +97,14 @@ impl WekanClient {
         &self,
         board: &str,
         request: &UpdateBoardViewSettingsRequest,
+        revision: &crate::client::Revision,
         token: &SecretString,
     ) -> Result<BoardViewSettings, ClientError> {
         let body = self
             .execute_success_request(
                 self.http
                     .put(self.board_endpoint(board, Some("boardViewSettings"))?)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(request),

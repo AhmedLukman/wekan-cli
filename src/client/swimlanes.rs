@@ -52,6 +52,7 @@ pub struct SwimlaneSummary {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct SwimlaneDocument {
+    pub revision: crate::client::Revision,
     pub scrum: Option<ScrumSwimlane>,
 
     pub scrum_revision: Option<serde_json::Number>,
@@ -169,12 +170,14 @@ impl WekanClient {
         board_id: &str,
         swimlane_id: &str,
         request: &UpdateSwimlaneRequest,
+        revision: &crate::client::Revision,
         token: &SecretString,
     ) -> Result<UpdateSwimlaneResult, ClientError> {
         let body = self
             .execute_success_request(
                 self.http
                     .put(self.swimlane_endpoint(board_id, Some(swimlane_id))?)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(request),
@@ -338,7 +341,7 @@ mod tests {
     use super::{SwimlaneDocument, SwimlaneSummary, is_valid_swimlane_color};
 
     #[test]
-    fn color_validation_matches_wekan_v13_28() {
+    fn color_validation_matches_wekan_v13_65() {
         for value in ["white", "silver", "indigo", "#12aBcF"] {
             assert!(is_valid_swimlane_color(value));
         }

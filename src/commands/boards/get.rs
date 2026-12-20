@@ -4,8 +4,7 @@ use crate::{
     client::{
         WekanClientFactory,
         boards::{
-            BoardDocument, BoardDomain, BoardLabel, BoardMember, BoardOrganization, BoardTeam,
-            BoardWatcher,
+            BoardDocument, BoardDomain, BoardMember, BoardOrganization, BoardTeam, BoardWatcher,
         },
     },
     command_result::{
@@ -53,6 +52,20 @@ pub(super) async fn execute(
 
 fn board_detail(board: BoardDocument) -> BoardDetail {
     BoardDetail {
+        jira_project_category: board.jira_project_category,
+        jira_project_identity: board.jira_project_identity,
+        jira_project_statuses: board.jira_project_statuses,
+        import_sync_source: board.import_sync_source,
+        revision: board.revision,
+        allows_minicard_menu: board.allows_minicard_menu,
+        show_card_avatar_full_names: board.show_card_avatar_full_names,
+        show_minicard_avatar_full_names: board.show_minicard_avatar_full_names,
+        show_minicard_date_time: board.show_minicard_date_time,
+        show_minicard_date_relative: board.show_minicard_date_relative,
+        due_soon_hours: board.due_soon_hours,
+        overdue_after_hours: board.overdue_after_hours,
+        default_list_width: board.default_list_width,
+        assignee_effort_settings: board.assignee_effort_settings.map(Into::into),
         show_empty_card_fields: board.show_empty_card_fields,
         card_settings_section_order: board.card_settings_section_order,
         minicard_settings_section_order: board.minicard_settings_section_order,
@@ -183,7 +196,11 @@ fn board_detail(board: BoardDocument) -> BoardDetail {
         created_at: board.created_at,
         modified_at: board.modified_at,
         stars: board.stars,
-        labels: board.labels.into_iter().map(board_detail_label).collect(),
+        labels: board
+            .labels
+            .into_iter()
+            .map(BoardDetailLabel::from)
+            .collect(),
         members: board.members.into_iter().map(board_detail_member).collect(),
         watchers: board
             .watchers
@@ -308,16 +325,6 @@ fn board_detail_watcher(watcher: BoardWatcher) -> BoardDetailWatcher {
     BoardDetailWatcher {
         user_id: watcher.user_id,
         level: watcher.level.as_str().to_owned(),
-    }
-}
-
-fn board_detail_label(label: BoardLabel) -> BoardDetailLabel {
-    BoardDetailLabel {
-        due_at: label.due_at,
-        shared_label_id: label.shared_label_id,
-        label_id: label.label_id,
-        name: label.name,
-        color: label.color,
     }
 }
 

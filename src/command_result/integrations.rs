@@ -45,6 +45,7 @@ pub struct MemberIntegrationDetail {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct AdministratorIntegrationDetail {
+    pub changed_fields: Option<Vec<String>>,
     pub integration_id: String,
     pub enabled: bool,
     pub title: Option<String>,
@@ -72,6 +73,7 @@ impl From<crate::client::integrations::IntegrationDocument> for IntegrationDetai
             }),
             IntegrationDocument::Administrator(d) => {
                 Self::Administrator(Box::new(AdministratorIntegrationDetail {
+                    changed_fields: d.changed_fields,
                     integration_id: d.integration_id,
                     enabled: d.enabled,
                     title: d.title,
@@ -110,6 +112,8 @@ pub enum IntegrationSubmittedField {
     Title,
     Url,
     Token,
+    SigningSecret,
+    ChangedFields,
     Activities,
     NotificationDelivery,
 }

@@ -17,10 +17,13 @@ use super::{non_empty, trimmed_non_empty};
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Example:\n  wekan swimlane update swimlane-id --board board-id --title \"Plan next release\""
+    after_help = "Example:\n  wekan swimlane update swimlane-id --board board-id --revision 123 --title \"Plan next release\""
 )]
 #[command(next_help_heading = "Fields")]
 pub struct UpdateArgs {
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
@@ -47,6 +50,7 @@ pub(super) async fn execute(
             &args.board_id,
             &args.swimlane_id,
             &UpdateSwimlaneRequest { title: args.title },
+            &args.revision,
             context.record().token(),
         )
         .await

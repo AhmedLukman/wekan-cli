@@ -10,6 +10,8 @@ pub use tokens::{UserTokenCreateSuccess, UserTokenDeleteScope, UserTokenDeleteSu
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct UserDetail {
+    pub legal_acceptances: Option<crate::client::users::LegalAcceptances>,
+    pub login_disabled_at: Option<String>,
     pub feature_profile_id: Option<String>,
     pub password_change_required: Option<bool>,
     pub passkeys: Option<Vec<crate::client::users::channels::Passkey>>,

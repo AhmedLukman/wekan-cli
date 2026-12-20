@@ -1,5 +1,5 @@
 # Local Wekan instance for CLI development and integration testing.
-# Image digests verified on 2026-08-21; tag + digest keeps versions readable and immutable.
+# Image digests verified on 2026-12-17; tag + digest keeps versions readable and immutable.
 name: wekan-cli-dev
 
 services:
@@ -105,7 +105,7 @@ services:
       - wekan
 
   wekan:
-    image: wekanteam/wekan:v13.28@sha256:0c33787406b7a88241976fdf99cbe3d8dadc8c05431a22d9e5a514cbc910a556
+    image: wekanteam/wekan:v13.65@sha256:57b44dcdb7b69baa79b9b7446e1aa6c775a7f1a3777ee96f4763414bed1ad439
     restart: "no"
     depends_on:
       mongodb:

@@ -145,7 +145,7 @@ async fn membership_commands_render_lists_and_both_mutation_arrays_without_confi
         for action in ["list", "add", "remove"] {
             server.reset().await;
             let response = if action == "list" {
-                json!({"_id":"c","title":"Card","boardId":"b","listId":"l","archived":false,"swimlaneId":"s","createdAt":"2030-01-02T03:04:05Z","modifiedAt":"2030-01-02T03:04:05Z","dateLastActivity":"2030-01-02T03:04:05Z","userId":"u","type":"cardType-card","showActivities":false,"members":["u\u{1b}[31m"],"assignees":["a"]})
+                json!({"revision":"123","_id":"c","title":"Card","boardId":"b","listId":"l","archived":false,"swimlaneId":"s","createdAt":"2030-01-02T03:04:05Z","modifiedAt":"2030-01-02T03:04:05Z","dateLastActivity":"2030-01-02T03:04:05Z","userId":"u","type":"cardType-card","showActivities":false,"members":["u\u{1b}[31m"],"assignees":["a"]})
             } else {
                 json!({"_id":"c","members":["u\u{1b}[31m"],"assignees":["a"]})
             };
@@ -519,6 +519,8 @@ async fn linked_creation_and_extended_updates_send_typed_bodies_once() {
     let result = dispatch(
         card_command(&[
             "update",
+            "--revision",
+            "123",
             "card-1",
             "--board",
             "board-1",
@@ -595,8 +597,18 @@ fn structured_inputs_reject_unknown_fields_invalid_shapes_and_types() {
     ] {
         assert!(
             Cli::try_parse_from([
-                "wekan", "card", "update", "card-1", "--board", "board-1", "--list", "list-1",
-                flag, value
+                "wekan",
+                "card",
+                "update",
+                "--revision",
+                "123",
+                "card-1",
+                "--board",
+                "board-1",
+                "--list",
+                "list-1",
+                flag,
+                value
             ])
             .is_err(),
             "{flag} {value}"
@@ -616,7 +628,16 @@ fn structured_inputs_reject_unknown_fields_invalid_shapes_and_types() {
         ("--locations", "[]"),
     ] {
         card_command(&[
-            "update", "card-1", "--board", "board-1", "--list", "list-1", flag, value,
+            "update",
+            "--revision",
+            "123",
+            "card-1",
+            "--board",
+            "board-1",
+            "--list",
+            "list-1",
+            flag,
+            value,
         ]);
     }
 }
@@ -638,6 +659,156 @@ fn card_command(arguments: &[&str]) -> CardCommand {
         panic!("expected card command")
     };
     args.command
+}
+
+#[tokio::test]
+async fn rejected_move_preserves_and_redacts_entry_requirements() {
+    use crate::output::{OutputFormat, render_error};
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/api/boards/b/lists/l/cards/c"))
+        .respond_with(ResponseTemplate::new(422).set_body_json(json!({
+            "error":"Required card fields are missing",
+            "code":"list-entry-requirements",
+            "missingFields":[
+                {"id":"dueAt","labelKey":"due-date"},
+                {"id":"custom:f","name":"Owner\ncard-token"}
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = dispatch(
+        card_command(&[
+            "update",
+            "c",
+            "--board",
+            "b",
+            "--list",
+            "l",
+            "--revision",
+            "123",
+            "--list-id",
+            "next",
+        ]),
+        &factory(&server),
+        &FakeCredentialStore::authenticated(&server),
+        &FakeConfirmationProvider::declining(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::ServerError);
+    let json: serde_json::Value =
+        serde_json::from_str(&render_error(OutputFormat::Json, &error)).unwrap();
+    assert_eq!(
+        json["error"]["details"],
+        json!({
+            "http_status":422,
+            "server_error":"Required card fields are missing",
+            "server_code":"list-entry-requirements",
+            "missing_fields":[
+                {"id":"dueAt","label_key":"due-date","name":null},
+                {"id":"custom:f","name":"Owner\n[REDACTED]","label_key":null}
+            ]
+        })
+    );
+    let human = render_error(OutputFormat::Human, &error);
+    assert!(human.contains("Missing field: dueAt"));
+    assert!(human.contains(r"Missing field: custom:f (Owner\n[REDACTED])"));
+}
+
+#[tokio::test]
+async fn bulk_updates_reject_positional_objects_before_http() {
+    let server = MockServer::start().await;
+    let store = FakeCredentialStore::authenticated(&server);
+    for invalid in [
+        json!(["c","1",{"title":"renamed"}]),
+        json!({"cardId":"c","revision":"1","fields":["reason","renamed"]}),
+        json!({"cardId":"c","revision":"1","customFields":[["field","value"]]}),
+        json!({"cardId":"c","revision":"1","fields":{"vote":["question"]}}),
+        json!({"cardId":"c","revision":"1","fields":{"poker":[true]}}),
+        json!({"cardId":"c","revision":"1","fields":{"stickers":[["icon"]]}}),
+        json!({"cardId":"c","revision":"1","fields":{"locations":[["here"]]}}),
+    ] {
+        let edits = json!([{"cardId":"other","revision":"2","fields":{"title":"Valid"}}, invalid]);
+        let error = dispatch(
+            card_command(&[
+                "bulk",
+                "update",
+                "--board",
+                "b",
+                "--cards",
+                &edits.to_string(),
+            ]),
+            &factory(&server),
+            &store,
+            &FakeConfirmationProvider::accepting(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::InvalidInput, "{invalid}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn bulk_updates_keep_large_mixed_receipts_in_request_order() {
+    let server = MockServer::start().await;
+    let store = FakeCredentialStore::authenticated(&server);
+    let missing: Vec<_> = (0..100)
+        .map(
+            |i| json!({"id":format!("custom:{i}"),"name": format!("Field {i} {}", "x".repeat(80))}),
+        )
+        .collect();
+    let mut edits = vec![
+        json!({"cardId":"saved","revision":"1","fields":{"title":"Renamed"},"customFields":[{"_id":"f","value":["a","b"]}]}),
+    ];
+    let mut results = vec![json!({"cardId":"saved","status":200,"updated":true})];
+    for i in 0..96 {
+        let id = format!("move-{i}");
+        edits.push(
+            json!({"cardId":id,"revision":"2","fields":{"listId":"other"},"customFields":[]}),
+        );
+        results.push(json!({"cardId":id,"status":422,"updated":false,"reason":"Required card fields are missing","code":"list-entry-requirements","missingFields":missing}));
+    }
+    let receipt = json!({"results": results});
+    assert!(serde_json::to_vec(&receipt).unwrap().len() > 1024 * 1024);
+    Mock::given(method("PUT"))
+        .and(path("/api/boards/b/cards/bulk"))
+        .and(body_json(&edits))
+        .respond_with(ResponseTemplate::new(200).set_body_json(receipt))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = dispatch(
+        card_command(&[
+            "bulk",
+            "update",
+            "--board",
+            "b",
+            "--cards",
+            &serde_json::to_string(&edits).unwrap(),
+        ]),
+        &factory(&server),
+        &store,
+        &FakeConfirmationProvider::accepting(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::BatchIncomplete);
+    assert_eq!(error.details().retry_safe, Some(false));
+    let Some(crate::command_result::CardBatchResult::CardBulkUpdate(batch)) =
+        &error.details().batch_result
+    else {
+        panic!("missing update receipt")
+    };
+    assert_eq!(batch.results.len(), edits.len());
+    assert!(batch.results[0].updated);
+    for (item, edit) in batch.results.iter().zip(&edits).skip(1) {
+        assert_eq!(item.card_id, edit["cardId"]);
+        assert_eq!(item.status, 422);
+        assert_eq!(item.missing_fields.as_ref().unwrap().len(), 100);
+    }
 }
 
 #[tokio::test]
@@ -1111,7 +1282,7 @@ async fn card_label_projection_preserves_null_and_decodes_the_whole_card() {
     use crate::output::{OutputFormat, render_success};
     let server = MockServer::start().await;
     let store = FakeCredentialStore::authenticated(&server);
-    let mut card = json!({"_id":"c","boardId":"b","listId":"l","archived":false,"swimlaneId":"s","createdAt":"2030-01-02T03:04:05Z","modifiedAt":"2030-01-02T03:04:05Z","dateLastActivity":"2030-01-02T03:04:05Z","userId":"u","type":"cardType-card","showActivities":false,"labelIds":[null,"a"]});
+    let mut card = json!({"revision":"123","_id":"c","boardId":"b","listId":"l","archived":false,"swimlaneId":"s","createdAt":"2030-01-02T03:04:05Z","modifiedAt":"2030-01-02T03:04:05Z","dateLastActivity":"2030-01-02T03:04:05Z","userId":"u","type":"cardType-card","showActivities":false,"labelIds":[null,"a"]});
     for unknown in [false, true] {
         server.reset().await;
         if unknown {
@@ -1159,6 +1330,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
         ],
         vec![
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1168,6 +1341,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
         ],
         vec![
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1182,6 +1357,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
         ],
         vec![
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1203,12 +1380,23 @@ fn parser_exposes_crud_and_enforces_update_contract() {
 
     for invalid in [
         vec![
-            "wekan", "card", "update", "--board", "board-1", "--list", "list-1", "card-1",
+            "wekan",
+            "card",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "--list",
+            "list-1",
+            "card-1",
         ],
         vec![
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1222,6 +1410,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1235,6 +1425,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1248,6 +1440,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1261,6 +1455,8 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1270,13 +1466,25 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "NaN",
         ],
         vec![
-            "wekan", "card", "update", "--board", "board-1", "--list", "list-1", "card-1",
-            "--sort", "NaN",
+            "wekan",
+            "card",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "--list",
+            "list-1",
+            "card-1",
+            "--sort",
+            "NaN",
         ],
         vec![
             "wekan",
             "card",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1286,8 +1494,18 @@ fn parser_exposes_crud_and_enforces_update_contract() {
             "maybe",
         ],
         vec![
-            "wekan", "card", "update", "--board", "board-1", "--list", "list-1", "card-1",
-            "--color", "belize",
+            "wekan",
+            "card",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "--list",
+            "list-1",
+            "card-1",
+            "--color",
+            "belize",
         ],
         vec![
             "wekan", "card", "get", "--board", "board-1", "--list", "list-1", "card-1", "--yes",
@@ -1308,6 +1526,8 @@ fn parser_preserves_text_and_delegates_date_interpretation_to_wekan() {
     for text in ["", " ", emoji] {
         let CardCommand::Update(args) = card_command(&[
             "update",
+            "--revision",
+            "123",
             "card-1",
             "--board",
             "board-1",
@@ -1340,7 +1560,16 @@ fn parser_preserves_text_and_delegates_date_interpretation_to_wekan() {
     }
     let accepted = emoji.repeat(501);
     card_command(&[
-        "update", "--board", "board-1", "--list", "list-1", "card-1", "--title", &accepted,
+        "update",
+        "--revision",
+        "123",
+        "--board",
+        "board-1",
+        "--list",
+        "list-1",
+        "card-1",
+        "--title",
+        &accepted,
     ]);
 }
 
@@ -1350,7 +1579,7 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/lists/list%2F1/cards"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
-            "_id": "card-1",
+            "commentsCount":0,"lastCommentAt":null,"checklistItemsTotal":0,"checklistItemsFinished":0,"attachmentsCount":0,"_id": "card-1",
             "title": "Todo",
             "assignees": []
         }])))
@@ -1360,7 +1589,12 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/lists/list%2F1/cards/card%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "card/1",
+            "revision":"123","_id": "card/1",
+            "assigneeEffort": {
+                "unit":"hours",
+                "assignees":[{"userId":"user-1","estimated":2.5,"remaining":1}],
+                "totals":{"estimated":2.5,"remaining":1}
+            },
             "title": "Todo",
             "archived": false,
             "swimlaneId": "swimlane-1",
@@ -1418,6 +1652,7 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
     assert_eq!(collection.board_id, "board/1");
     assert_eq!(collection.list_id, "list/1");
     assert_eq!(collection.cards[0].card_id, "card-1");
+    assert!(collection.cards[0].assignee_effort.is_none());
 
     let CommandSuccess::CardShown(card) = dispatch(
         card_command(&["get", "--board", "board/1", "--list", "list/1", "card/1"]),
@@ -1431,6 +1666,14 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
     };
     assert_eq!(card.card_id, "card/1");
     assert!(card.members.is_empty());
+    assert_eq!(
+        serde_json::to_value(&card).unwrap()["assignee_effort"],
+        json!({
+            "unit":"hours",
+            "assignees":[{"user_id":"user-1","estimated":2.5,"remaining":1}],
+            "totals":{"estimated":2.5,"remaining":1}
+        })
+    );
 
     let CommandSuccess::CardCreated(created) = dispatch(
         card_command(&[
@@ -1461,6 +1704,8 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
     let CommandSuccess::CardUpdated(updated) = dispatch(
         card_command(&[
             "update",
+            "--revision",
+            "123",
             "--board",
             "board/1",
             "--list",
@@ -1541,6 +1786,8 @@ async fn card_errors_map_not_found_and_id_mismatches() {
     let update_missing = dispatch(
         card_command(&[
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "--list",
@@ -1567,7 +1814,16 @@ async fn card_errors_map_not_found_and_id_mismatches() {
 
     let mismatch = dispatch(
         card_command(&[
-            "update", "--board", "board-1", "--list", "list-1", "card-2", "--title", "Doing",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "--list",
+            "list-1",
+            "card-2",
+            "--title",
+            "Doing",
         ]),
         &factory(&server),
         &store,
@@ -1700,7 +1956,7 @@ async fn delete_confirms_guards_credentials_and_verifies_the_returned_id() {
 #[tokio::test]
 async fn remaining_card_read_commands_route_and_render_scope() {
     use crate::output::{OutputFormat, render_success};
-    for (args, route, body) in [
+    for (args, route, mut body) in [
         (
             vec!["count", "--board", "b"],
             "/api/boards/b/cards_count",
@@ -1712,11 +1968,24 @@ async fn remaining_card_read_commands_route_and_render_scope() {
             json!({"list_cards_count":3}),
         ),
         (
+            vec!["list", "--board", "b", "--list", "l"],
+            "/api/boards/b/lists/l/cards",
+            json!([{"_id":"c","swimlaneId":"s","title":"A","assignees":["u"]}]),
+        ),
+        (
             vec!["list", "--board", "b", "--swimlane", "s"],
             "/api/boards/b/swimlanes/s/cards",
             json!([{"_id":"c","listId":"l","title":"A\u{001b}[31m","assignees":[null,"u"]}]),
         ),
     ] {
+        if args[0] == "list" {
+            body[0].as_object_mut().unwrap().extend(json!({
+                "commentsCount":7,"lastCommentAt":"2030-01-02T03:04:05Z",
+                "checklistItemsTotal":5,"checklistItemsFinished":2,"attachmentsCount":3,
+                "assigneeEffort":{"unit":"hours","assignees":[{"userId":"u","estimated":4,"remaining":1}],
+                "totals":{"estimated":4,"remaining":1}}
+            }).as_object().unwrap().clone());
+        }
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path(route))
@@ -1737,8 +2006,14 @@ async fn remaining_card_read_commands_route_and_render_scope() {
         assert_eq!(value["data"]["board_id"], "b");
         assert!(!render_success(OutputFormat::Human, &result).contains('\u{001b}'));
         if args[0] == "list" {
-            assert_eq!(value["data"]["swimlane_id"], "s");
-            assert_eq!(value["data"]["cards"][0]["list_id"], "l");
+            let human = render_success(OutputFormat::Human, &result);
+            assert!(human.contains("COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT"));
+            assert!(human.contains("7  2030-01-02T03:04:05Z  5  2  3  "));
+            assert!(human.contains(r#""unit":"hours""#));
+            if args.contains(&"--swimlane") {
+                assert_eq!(value["data"]["swimlane_id"], "s");
+                assert_eq!(value["data"]["cards"][0]["list_id"], "l");
+            }
         }
     }
 }

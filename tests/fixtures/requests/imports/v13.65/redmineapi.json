@@ -1,0 +1,16 @@
+{
+  "project": {
+    "name": "Catalog board",
+    "title": "Catalog board",
+    "id": "1"
+  },
+  "issues": [
+    {
+      "id": "101",
+      "title": "Catalog card",
+      "name": "Catalog card",
+      "summary": "Catalog card",
+      "subject": "Catalog card"
+    }
+  ]
+}

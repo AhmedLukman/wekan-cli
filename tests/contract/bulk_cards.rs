@@ -10,6 +10,31 @@ use wiremock::{
     matchers::{body_json, method, path},
 };
 
+#[test]
+fn bulk_update_nulls_are_limited_to_clearable_fields() {
+    use wekan_cli::client::cards::bulk::BulkCardUpdate;
+    for field in ["title", "sort", "isOverTime"] {
+        let edit = json!({"cardId":"c","revision":"1","fields":{field:null}});
+        assert!(
+            serde_json::from_value::<BulkCardUpdate>(edit).is_err(),
+            "{field}"
+        );
+    }
+    for field in [
+        "description",
+        "receivedAt",
+        "startAt",
+        "dueAt",
+        "endAt",
+        "members",
+        "assignees",
+    ] {
+        let edit = json!({"cardId":"c","revision":"1","fields":{field:null}});
+        let update: BulkCardUpdate = serde_json::from_value(edit.clone()).unwrap();
+        assert_eq!(serde_json::to_value(update.fields).unwrap(), edit["fields"]);
+    }
+}
+
 #[tokio::test]
 async fn native_bulk_requests_preserve_input_shapes_and_order() {
     let server = MockServer::start().await;

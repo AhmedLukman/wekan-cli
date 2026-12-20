@@ -37,12 +37,9 @@ fn inspect_pdf(bytes: &[u8]) {
 
 type LiveApp = App<CapturingStore, FixedPassword, FileProfileStore>;
 async fn run(app: &LiveApp, server: &str, args: &[&str]) -> Result<CommandSuccess, AppError> {
-    let cli = Cli::try_parse_from(
-        ["wekan", "--server", server]
-            .into_iter()
-            .chain(args.iter().copied()),
-    )
-    .unwrap();
+    let mut argv = vec!["wekan", "--server", server];
+    argv.extend_from_slice(args);
+    let cli = crate::support::live::parse(app.credential_store(), server, &argv).await;
     app.execute(cli.command).await
 }
 async fn raw(app: &LiveApp, server: &str, args: &[&str]) -> Vec<u8> {
@@ -208,11 +205,7 @@ async fn verify_custom_field_and_movement_exports(app: &LiveApp, server: &str, t
         );
         let expected = reason.unwrap_or("").trim();
         assert_eq!(stored["card"]["listId"], to.as_str());
-        if expected.is_empty() {
-            assert!(stored["card"].get("lastMoveReason").is_none());
-        } else {
-            assert_eq!(stored["card"]["lastMoveReason"], expected);
-        }
+        assert_eq!(stored["card"]["lastMoveReason"], expected);
         assert_eq!(stored["activity"]["moveReason"], expected);
         let bytes = raw(app, server, &["board", "export", b, "--format", "json"]).await;
         let exported: Value = serde_json::from_slice(&bytes).unwrap();
@@ -228,10 +221,102 @@ async fn verify_custom_field_and_movement_exports(app: &LiveApp, server: &str, t
             activity["activityType"] == "createCard" && activity.get("moveReason").is_none()
         }));
     }
+    verify_portable_metadata(app, server, b, &lists[0], &card.card_id).await;
     execute_live_board(app, server, &["delete", b, "--yes"])
         .await
         .unwrap();
     wait_for_live_board_absent(&reqwest::Client::new(), server, token, b).await;
+}
+
+async fn verify_portable_metadata(
+    app: &LiveApp,
+    server: &str,
+    board: &str,
+    list: &str,
+    card: &str,
+) {
+    let formats = [
+        ("jira", "/issues/0/wekanCardDates/recurrence"),
+        ("openproject", "/_embedded/elements/0/wekanRecurrence"),
+    ];
+    for (format, recurrence) in formats {
+        let initial = external_export(app, server, board, format).await;
+        assert!(initial.get("wekanListFlow").is_none());
+        assert!(initial.get("wekanDropdownCatalogs").is_none());
+        assert!(initial.pointer(recurrence).is_none());
+    }
+    let CommandSuccess::CustomFieldCreated(field) = run(
+        app,
+        server,
+        &[
+            "custom-field",
+            "create",
+            "--board",
+            board,
+            "--name",
+            "Team",
+            "--type",
+            "dropdown",
+            "--settings",
+            r#"{"dropdownItems":[{"_id":"local","name":"Local"}]}"#,
+        ],
+    )
+    .await
+    .unwrap() else {
+        panic!("dropdown field")
+    };
+    // Seed the stored list and card settings written by the UI.
+    mongo(
+        "const w=db.getSiblingDB('wekan');
+         w.lists.updateOne({_id:p.list},{$set:{policy:'Review first',split:false}});
+         w.cards.updateOne({_id:p.card},{$set:{recurrenceInterval:'weekly'}});
+         print('{}');",
+        &json!({"list":list,"card":card}),
+    );
+    for (format, recurrence) in formats {
+        let full = external_export(app, server, board, format).await;
+        assert_eq!(
+            full["wekanDropdownCatalogs"],
+            json!([{"name":"Team","type":"dropdown","options":["Local"]}])
+        );
+        let base = ["board", "export", board, "--format", format];
+        for (flag, id) in [("--list", list), ("--card", card)] {
+            let args = [&base[..], &[flag, id]].concat();
+            let scoped: Value = serde_json::from_slice(&raw(app, server, &args).await).unwrap();
+            if flag == "--list" {
+                assert_eq!(
+                    scoped["wekanListFlow"],
+                    json!([{"title":"Todo","policy":"Review first","split":false}])
+                );
+            } else {
+                assert!(scoped.get("wekanListFlow").is_none());
+                assert!(scoped.get("wekanDropdownCatalogs").is_none());
+            }
+            assert_eq!(scoped.pointer(recurrence), Some(&json!("weekly")));
+        }
+    }
+    // OpenProject retains links for mixed local and imported choices. Jira emits names.
+    mongo(
+        "db.getSiblingDB('wekan').customFields.updateOne({_id:p.id},{$push:{'settings.dropdownItems':{
+            _id:'linked',name:'Linked',openProjectHref:'/api/v3/custom_field_items/2',
+            openProjectParentHref:'/api/v3/custom_field_items/1',openProjectWeight:'2.5',
+            openProjectLabel:'Label',openProjectShort:'L'}}});
+         print('{}');",
+        &json!({"id":field.custom_field_id}),
+    );
+    let openproject = external_export(app, server, board, "openproject").await;
+    assert_eq!(
+        openproject["wekanDropdownCatalogs"][0]["options"],
+        json!(["Local",{
+            "title":"Linked","href":"/api/v3/custom_field_items/2","parent":"/api/v3/custom_field_items/1",
+            "weight":"2.5","label":"Label","short":"L"
+        }])
+    );
+    let jira = external_export(app, server, board, "jira").await;
+    assert_eq!(
+        jira["wekanDropdownCatalogs"][0]["options"],
+        json!(["Local", "Linked"])
+    );
 }
 
 async fn import_and_export(
@@ -340,7 +425,9 @@ async fn verify_external_comment_authors(
             Some(name) => assert_eq!(comment.pointer(identity_pointer).unwrap(), name, "{format}"),
             None => {
                 assert!(comment.pointer(identity_pointer).is_none(), "{format}");
-                if matches!(format, "openproject" | "jira" | "asana") {
+                if format == "jira" {
+                    assert!(comment.get("author").is_none());
+                } else if matches!(format, "openproject" | "asana") {
                     let (parent, _) = identity_pointer.rsplit_once('/').unwrap();
                     assert_eq!(comment.pointer(parent).unwrap(), &json!({}), "{format}");
                 }
@@ -429,6 +516,16 @@ async fn verify_external_planning_and_retained_comments(
     assert!(before.get("iteration").is_none());
     assert!(before.get("milestone").is_none());
     verify_external_comment_authors(app, server, b, text, Some(&author_name)).await;
+    verify_project_comments(
+        app,
+        server,
+        b,
+        &card.card_id,
+        &comment.comment_id,
+        &author_id,
+        &author_name,
+    )
+    .await;
 
     // The native account-deletion hook keeps comments and removes the user;
     // the GitLab formatter consequently emits an empty note-author object.
@@ -516,6 +613,14 @@ async fn verify_external_planning_and_retained_comments(
         session.close().await;
         let openproject = external_export(app, server, b, "openproject").await;
         let planning = &openproject["_embedded"]["versions"][0];
+        let jira = external_export(app, server, b, "jira").await;
+        assert_eq!(jira["jiraProjectVersions"][0]["name"], "Undated release");
+        assert_eq!(jira["jiraProjectSprints"][0]["goal"], "Sprint goal");
+        assert_eq!(jira["wekanLocalSprintIds"][0]["recordId"], sprint["_id"]);
+        assert_eq!(
+            jira["issues"][0]["fields"]["fixVersions"][0],
+            jira["jiraProjectVersions"][0]
+        );
         for field in ["description", "startDate", "endDate"] {
             assert!(planning.get(field).is_none(), "{field}");
         }
@@ -584,15 +689,153 @@ async fn verify_external_planning_and_retained_comments(
         assert_eq!(planning[end], "2030-01-09");
         assert_eq!(planning["description"]["raw"], description);
     }
+    // List sync stores per-field baselines on provider records. Pending edits
+    // remain local to the source board (models/lib/scrumTransfer.js).
+    let digest = "ab".repeat(32);
+    let sprint_source = json!({"system":"jira","recordId":"1","projectId":"PROJECT",
+        "syncCatalogNameHash":digest,"syncCatalogGoalHash":digest,"syncCatalogStartHash":digest,
+        "syncCatalogEndHash":digest});
+    let release_source = json!({"system":"jira","recordId":"2","projectId":"PROJECT",
+        "jiraArchived":true,"syncCatalogStateHash":digest,"syncCatalogNotesHash":digest});
+    fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"const w=db.getSiblingDB('wekan');
+        w.scrumSprints.updateOne({_id:p.sprint},{$set:{provenance:p.sprintSource}});
+        w.scrumReleases.updateOne({_id:p.release},{$set:{provenance:{...p.releaseSource,
+            syncCatalogEdits:{jiraArchived:{before:true,value:false}}}}});
+        print('{}');"#,
+        &json!({"sprint":sprint["_id"],"release":release["_id"],
+            "sprintSource":sprint_source,"releaseSource":release_source}),
+    );
+    let native = external_export(app, server, b, "json").await;
+    let transfer = &native["scrumTransfer"];
+    assert_eq!(transfer["sprints"][0]["provenance"], sprint_source);
+    assert_eq!(transfer["releases"][0]["provenance"], release_source);
+    verify_scoped_taiga(app, server, token, b, &sprint).await;
     execute_live_board(app, server, &["delete", b, "--yes"])
         .await
         .unwrap();
     wait_for_live_board_absent(&reqwest::Client::new(), server, token, b).await;
 }
 
+async fn verify_scoped_taiga(
+    app: &LiveApp,
+    server: &str,
+    token: &str,
+    board: &str,
+    sprint: &Value,
+) {
+    use crate::support::live::run as read;
+    let list = read(
+        app,
+        server,
+        &["list", "create", "--board", board, "--title", "Closed"],
+    )
+    .await
+    .unwrap();
+    let list = list["list_id"].as_str().unwrap();
+    read(
+        app,
+        server,
+        &[
+            "list",
+            "update",
+            list,
+            "--board",
+            board,
+            "--wip-limit",
+            "4",
+            "--wip-enabled",
+            "true",
+            "--wip-soft",
+            "true",
+        ],
+    )
+    .await
+    .unwrap();
+    let mut epic = String::new();
+    for title in ["Epics", "Stories", "Issues"] {
+        let lane = read(
+            app,
+            server,
+            &["swimlane", "create", "--board", board, "--title", title],
+        )
+        .await
+        .unwrap();
+        let mut args = vec![
+            "card",
+            "create",
+            "--board",
+            board,
+            "--list",
+            list,
+            "--swimlane-id",
+            lane["swimlane_id"].as_str().unwrap(),
+            "--title",
+            title,
+        ];
+        if title == "Stories" {
+            args.extend(["--parent-id", &epic]);
+        }
+        let card = read(app, server, &args).await.unwrap();
+        if title == "Epics" {
+            epic = card["card_id"].as_str().unwrap().to_owned();
+        } else if title == "Issues" {
+            let mut session = ddp::Session::login(server, token).await;
+            session
+                .call(
+                    "scrum.updateCard",
+                    json!([board,card["card_id"],{"sprintId":sprint["_id"]}]),
+                )
+                .await;
+            session.close().await;
+        }
+    }
+    let taiga: Value = serde_json::from_slice(
+        &raw(
+            app,
+            server,
+            &[
+                "board",
+                "export",
+                board,
+                "--format",
+                "taiga",
+                "--list",
+                list,
+                "--field",
+                "description",
+                "--field",
+                "subtasks",
+                "--field",
+                "scrum",
+            ],
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(taiga["us_statuses"][0]["wip_limit"], 4);
+    assert_eq!(taiga["swimlanes"][0]["statuses"][0]["wip_limit"], 4);
+    let epic = &taiga["epics"][0];
+    let issue = &taiga["issues"][0];
+    for item in [epic, issue] {
+        assert_eq!(item.get("owner"), Some(&Value::Null));
+        assert_eq!(item.get("assigned_to"), Some(&Value::Null));
+    }
+    assert_eq!(
+        epic["related_user_stories"],
+        json!([{"user_story":taiga["user_stories"][0]["ref"],
+        "order":1,"source_project_slug":null}])
+    );
+    assert_eq!(issue.get("due_date"), Some(&Value::Null));
+    assert!(issue["finished_date"].is_string());
+    assert_eq!(issue["milestone"], sprint["name"]);
+}
+
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_EXPORT_E2E_URL"]
-async fn complete_export_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_EXPORT_E2E_URL"]
+async fn complete_export_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_EXPORT_E2E_URL")
         .expect("set WEKAN_EXPORT_E2E_URL to a fresh isolated stack");
     let nonce = SystemTime::now()
@@ -631,6 +874,37 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
     else {
         panic!("board")
     };
+    for (cmd, file, resource) in [
+        (vec!["user", "export"], "personal.zip", "personal"),
+        (vec!["admin", "export", "boards"], "boards.csv", "admin"),
+    ] {
+        let path = directory.path().join(file);
+        let saved = crate::support::live::run(
+            &app,
+            &server,
+            &[
+                &cmd[..],
+                &[
+                    "--auth-token-query",
+                    "--destination",
+                    path.to_str().unwrap(),
+                ],
+            ]
+            .concat(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved["resource"], resource);
+        assert!(path.metadata().unwrap().len() > 0);
+        let bytes = std::fs::read(&path).unwrap();
+        if resource == "personal" {
+            verify_personal_zip(&bytes, &user.user_id);
+        } else {
+            let csv = String::from_utf8(bytes).unwrap();
+            assert!(csv.contains(&board.board_id) && csv.contains("Export lifecycle"));
+        }
+    }
+
     let b = &board.board_id;
     let s = &board.default_swimlane_id;
     let CommandSuccess::ListCreated(list) = execute_live_list(
@@ -740,6 +1014,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
         .unwrap()
         .3
         .clone();
+    verify_imported_metadata(&app, &server, &token, directory.path()).await;
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let ui_checklist_id = format!("export-ui-checklist-{nonce}");
     // Use the UI's native collection insert so the server supplies the creator.
@@ -764,8 +1039,9 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
     assert_eq!(stored_checklists["ui"]["userId"], user.user_id);
     assert!(stored_checklists["rest"].is_object());
     assert!(stored_checklists["rest"].get("userId").is_none());
-    let (_normal_dir, normal, _normal_id) =
+    let (_normal_dir, normal, normal_id) =
         register_live_board_role(&server, &canonical, &token, b, nonce, "normal").await;
+    verify_private_exports(&app, &normal, &server, &user.user_id, &normal_id).await;
     // Native authentication modes remain explicit: no retry/fallback to query auth.
     raw(
         &normal,
@@ -803,6 +1079,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
             );
         }
     }
+    // Query authentication succeeds for an active board member.
     let attachment = raw(
         &normal,
         &server,
@@ -831,6 +1108,61 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
         )
         .await,
     );
+
+    // W12-002: the private attachment Bearer denial disables this member.
+    // Use only the disposable member created for this isolated stack.
+    let denied = run(
+        &normal,
+        &server,
+        &[
+            "attachment",
+            "export",
+            &attachment_id,
+            "--board",
+            b,
+            "--output",
+            "raw",
+            "--destination",
+            "-",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(denied.code(), ErrorCode::PermissionDenied);
+    assert_eq!(denied.details().http_status, Some(403));
+    let state = mongo(
+        r#"const users = db.getSiblingDB('wekan').users;
+        for (let i = 0; i < 50; i++) {
+          const user = users.findOne({_id:p.id}, {loginDisabled:1,'services.securityBlock.source':1});
+          if (user.loginDisabled || i === 49) {
+            print(JSON.stringify({disabled:user.loginDisabled,source:user.services?.securityBlock?.source}));
+            break;
+          }
+          sleep(100);
+        }"#,
+        &json!({"id":normal_id}),
+    );
+    assert_eq!(state, json!({"disabled":true,"source":"export"}));
+    let rejected = run(
+        &normal,
+        &server,
+        &[
+            "attachment",
+            "export",
+            &attachment_id,
+            "--board",
+            b,
+            "--auth-token-query",
+            "--output",
+            "raw",
+            "--destination",
+            "-",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(rejected.code(), ErrorCode::AuthenticationRejected);
+    assert_eq!(rejected.details().http_status, Some(401));
 
     // Every JSON format passes through production strict decoding.
     for format in [
@@ -1085,7 +1417,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
             .as_array()
             .unwrap()
             .len(),
-        1
+        0
     );
     let private_csv = raw(
         &app,
@@ -1167,10 +1499,10 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
     let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let document: Value = serde_json::from_reader(archive.by_name("wekan.json").unwrap()).unwrap();
     assert_eq!(document["_id"], *b);
-    let attachment_name = "attachments/fixture.bin";
+    let attachment_name = format!("attachments/{attachment_id}-fixture.bin");
     let mut attachment_bytes = Vec::new();
     archive
-        .by_name(attachment_name)
+        .by_name(&attachment_name)
         .unwrap()
         .read_to_end(&mut attachment_bytes)
         .unwrap();
@@ -1183,8 +1515,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
             .read_to_end(&mut bytes)
             .unwrap();
     }
-    // Native ZIP exports omit attachment IDs from filenames, while both ZIP
-    // import modes resolve entries by ID. Preserve this verified server failure.
+    // W12-004: the exporter and importer now agree on ID-prefixed filenames.
     let roundtrip_dir = TestDirectory::new("native-zip-roundtrip");
     let roundtrip_file = roundtrip_dir.path().join("board.zip");
     std::fs::write(&roundtrip_file, &bytes).unwrap();
@@ -1235,13 +1566,13 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
         panic!("scoped ZIP import");
     };
     assert_eq!(scoped.counts.cards, 1);
-    assert_eq!(scoped.counts.attachments, 0);
+    assert_eq!(scoped.counts.attachments, 1);
     for id in [&scoped_board.board_id] {
         execute_live_board(&app, &server, &["delete", id, "--yes"])
             .await
             .unwrap();
     }
-    // W11-063: GridFS downloads and ZIP streams retain bytes, but JSON reads a filesystem path.
+    // W11-063: all four export paths must preserve the same GridFS bytes.
     let grid_id = format!("export-grid-{nonce}");
     let grid_bytes = [0_u8, 255, 13, 10, 42];
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1271,7 +1602,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
         .iter()
         .find(|row| row["_id"] == grid_id)
         .unwrap();
-    assert_eq!(row["file"], "");
+    assert_eq!(row["file"], STANDARD.encode(grid_bytes));
     let grid_single = raw(
         &app,
         &server,
@@ -1287,7 +1618,7 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
     .await;
     assert_eq!(
         serde_json::from_slice::<Value>(&grid_single).unwrap()["file"],
-        Value::Null
+        STANDARD.encode(grid_bytes)
     );
     let grid_zip = raw(&app, &server, &["board", "export", b, "--format", "zip"]).await;
     let mut grid_zip = zip::ZipArchive::new(Cursor::new(grid_zip)).unwrap();
@@ -1647,4 +1978,461 @@ async fn complete_export_lifecycle_matches_wekan_v13_28() {
     execute_live_board(&app, &server, &["delete", b, "--yes"])
         .await
         .unwrap();
+}
+fn verify_personal_zip(bytes: &[u8], user: &str) {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut found = false;
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).unwrap();
+        let mut contents = Vec::new();
+        file.read_to_end(&mut contents).unwrap();
+        if file.name().unwrap() == "user.json" {
+            let row: Value = serde_json::from_slice(&contents).unwrap();
+            assert_eq!(row["_id"], user);
+            assert!(row.get("services").is_none());
+            found = true;
+        }
+    }
+    assert!(found);
+}
+
+async fn verify_private_exports(
+    admin: &LiveApp,
+    member: &LiveApp,
+    server: &str,
+    admin_id: &str,
+    member_id: &str,
+) {
+    let own = ["user", "export", "--auth-token-query"];
+    verify_personal_zip(&raw(member, server, &own).await, member_id);
+    verify_personal_zip(
+        &raw(
+            admin,
+            server,
+            &[&own[..], &["--user-id", member_id]].concat(),
+        )
+        .await,
+        member_id,
+    );
+    for args in [
+        vec!["admin", "export", "boards", "--auth-token-query"],
+        vec![
+            "user",
+            "export",
+            "--user-id",
+            admin_id,
+            "--auth-token-query",
+        ],
+    ] {
+        let denied = run(
+            member,
+            server,
+            &[&args[..], &["--destination", "-", "--output", "raw"]].concat(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(denied.details().http_status, Some(403));
+    }
+    for (id, status, reason) in [
+        ("Missing123", 404, "user-not-found"),
+        ("bad/id", 400, "invalid-user-id"),
+    ] {
+        let error = run(
+            admin,
+            server,
+            &[
+                &own[..],
+                &["--user-id", id, "--destination", "-", "--output", "raw"],
+            ]
+            .concat(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.details().http_status, Some(status));
+        assert_eq!(error.details().server_error.as_deref(), Some(reason));
+        if status == 404 {
+            assert!(error.to_string().contains("user was not found"));
+        }
+    }
+    for dataset in [
+        "problems-speed",
+        "problems-tests",
+        "problems-cpu",
+        "problems-ram",
+        "problems-disk",
+        "problems-database",
+        "problems-integrity",
+        "problems-mail",
+        "problems-api",
+        "security-events",
+        "speed-events",
+        "tests-events",
+        "cpu-events",
+        "ram-events",
+        "disk-events",
+        "database-events",
+        "integrity-events",
+        "mail-events",
+    ] {
+        let csv = String::from_utf8(
+            raw(
+                admin,
+                server,
+                &["admin", "export", dataset, "--auth-token-query"],
+            )
+            .await,
+        )
+        .unwrap();
+        let columns = csv
+            .lines()
+            .next()
+            .unwrap()
+            .trim_start_matches('\u{feff}')
+            .replace('"', "");
+        let expected = if dataset.ends_with("-events") {
+            "kind,category,severity,groups,events,first at,last at"
+        } else {
+            "severity,groups,events"
+        };
+        assert_eq!(columns, expected, "{dataset}");
+    }
+}
+
+async fn verify_project_comments(
+    app: &LiveApp,
+    server: &str,
+    board: &str,
+    card: &str,
+    comment: &str,
+    user: &str,
+    name: &str,
+) {
+    mongo(
+        r#"const w=db.getSiblingDB('wekan');
+        w.boards.updateOne({_id:p.board},{$set:{description:'Plan',announcement:{body:'Review',enabled:true,updatedAt:new Date()}},
+            $push:{labels:{$each:[{_id:'spring',name:'version:Spring',color:'blue'},{_id:'preview',name:'observed-in:Preview',color:'red'}]}}});
+        w.cards.updateOne({_id:p.card},{$set:{watchers:[p.user],labelIds:['spring','preview']}});
+        w.card_comment_reactions.insertOne({boardId:p.board,cardCommentId:p.comment,
+            reactions:[{reactionCodepoint:'&#128077;',userIds:[p.user]}]});
+        print('{}');"#,
+        &json!({"board":board,"card":card,"comment":comment,"user":user}),
+    );
+    for (format, pointer, date) in [
+        ("jira", "/issues/0/fields/comment/comments/0", "created"),
+        (
+            "openproject",
+            "/_embedded/elements/0/_embedded/activities/0",
+            "createdAt",
+        ),
+    ] {
+        let full = external_export(app, server, board, format).await;
+        assert_eq!(full["wekanAnnouncement"]["body"], "Review");
+        let row = full.pointer(pointer).unwrap();
+        assert!(row[date].is_string());
+        assert_eq!(row["wekanReactions"][0]["authors"], json!([name]));
+        if format == "jira" {
+            assert_eq!(full["board"]["description"], "Plan");
+            assert_eq!(full["issues"][0]["watchers"]["watchers"][0]["name"], name);
+            assert_eq!(
+                full["issues"][0]["fields"]["fixVersions"][0],
+                json!({"name":"Spring"})
+            );
+        } else {
+            assert_eq!(full["description"]["raw"], "Plan");
+            let links = &full["_embedded"]["elements"][0]["_links"];
+            assert_eq!(links["targetVersions"][0], json!({"title":"Spring"}));
+            assert_eq!(links["observedInVersions"][0]["title"], "Preview");
+        }
+        let filtered: Value = serde_json::from_slice(
+            &raw(
+                app,
+                server,
+                &[
+                    "board", "export", board, "--format", format, "--field", "comments",
+                ],
+            )
+            .await,
+        )
+        .unwrap();
+        let row = filtered.pointer(pointer).unwrap();
+        assert!(row.get(date).is_none());
+        assert!(row.get("wekanReactions").is_none());
+        assert!(filtered.get("wekanAnnouncement").is_none());
+    }
+    // Keep the planning and deleted-author checks independent of these fixtures.
+    mongo(
+        r#"const w=db.getSiblingDB('wekan');
+        w.cards.updateOne({_id:p.card},{$unset:{watchers:''},$set:{labelIds:[]}});
+        w.card_comment_reactions.deleteOne({cardCommentId:p.comment});
+        print('{}');"#,
+        &json!({"card":card,"comment":comment}),
+    );
+}
+
+async fn verify_imported_metadata(app: &LiveApp, server: &str, token: &str, dir: &std::path::Path) {
+    use crate::support::live::run as read;
+    let branch = json!({"value":"Web","child":{"value":"Shared"}});
+    let jira = json!({"board":{"name":"Demo","projectCategory":{"name":"Operations","id":"123","description":"Client work"}},
+        "names":{"customfield_10":"Platform"},
+        "schema":{"customfield_10":{"type":"option-with-child","custom":"com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect"}},
+        "issues":[{"key":"META-1","fields":{"summary":"Selected task","status":{"name":"Todo"},"customfield_10":branch,
+            "timetracking":{"originalEstimateSeconds":7200,"remainingEstimateSeconds":3600,"timeSpentSeconds":0}}},
+        {"key":"META-2","fields":{"summary":"Sibling task","status":{"name":"Todo"}}}]});
+    let records: Value = serde_json::from_str(include_str!(
+        "../fixtures/responses/exports/v13.65/openproject-records.json"
+    ))
+    .unwrap();
+    let mut openproject = json!({"_embedded":{
+        "versions":[{"id":2,"name":"Unassigned version","status":"locked","sharing":"tree"}],
+        "schemas":[{"customField11":{"name":"Impact","type":"CustomField::Hierarchy::Item"}}],
+        "customFieldCatalogs":{"customField11":[{"label":"Low","weight":"1","_links":{"self":{"href":"/api/v3/custom_field_items/31","title":"Low"}}}]},
+        "elements":[{"id":1,"subject":"Minimal","description":{},"position":null,
+        "scheduleManually":false,"ignoreNonWorkingDays":true,"duration":"P2D","storyPoints":5,
+        "estimatedTime":"PT1H1S","remainingTime":"PT0S","percentageDone":25,
+        "derivedEstimatedTime":"PT5H30M","derivedRemainingTime":"PT0S","derivedPercentageDone":100,
+        "derivedStartDate":"2028-02-29","derivedDueDate":"2028-03-02",
+        "_links":{"status":{"title":"Todo"},"project":{"href":"/api/v3/projects/12","title":"Delivery"},
+            "type":{"title":"Feature"},"budget":{"title":"Operating budget"},
+            "customField11":{"href":"/api/v3/custom_field_items/31","title":"Low"}},
+        "_embedded":{"activities":[{"id":2,"comment":{"raw":"Note"},"details":[{"raw":"Status changed"}]}]}}]}});
+    openproject["_embedded"]["elements"][0]["_embedded"]
+        .as_object_mut()
+        .unwrap()
+        .extend(records.as_object().unwrap().clone());
+    for (source, input) in [("jira", jira), ("openproject", openproject)] {
+        let path = dir.join(format!("metadata-{source}.json"));
+        std::fs::write(&path, input.to_string()).unwrap();
+        let imported = read(
+            app,
+            server,
+            &[
+                "board",
+                "import",
+                path.to_str().unwrap(),
+                "--source",
+                source,
+            ],
+        )
+        .await
+        .unwrap();
+        let board = imported["board_id"].as_str().unwrap();
+        let native = external_export(app, server, board, "json").await;
+        if source == "jira" {
+            let detail = read(app, server, &["board", "get", board]).await.unwrap();
+            assert_eq!(
+                detail["jira_project_category"],
+                input["board"]["projectCategory"]
+            );
+            assert_eq!(
+                native["jiraProjectCategory"],
+                input["board"]["projectCategory"]
+            );
+            let cards = read(app, server, &["card", "list", "--board", board])
+                .await
+                .unwrap();
+            let selected = cards["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["title"] == "[META-1] Selected task")
+                .unwrap();
+            for format in ["csv", "jira"] {
+                let body = String::from_utf8(
+                    raw(
+                        app,
+                        server,
+                        &[
+                            "board",
+                            "export",
+                            board,
+                            "--format",
+                            format,
+                            "--card",
+                            selected["card_id"].as_str().unwrap(),
+                            "--auth-token-query",
+                        ],
+                    )
+                    .await,
+                )
+                .unwrap();
+                assert!(
+                    body.contains("Selected task") && !body.contains("Sibling task"),
+                    "{format}"
+                );
+                if format == "jira" {
+                    let scoped: Value = serde_json::from_str(&body).unwrap();
+                    assert!(scoped.get("wekanCustomFieldDefinitions").is_none());
+                    assert_eq!(
+                        scoped["issues"][0]["fields"]["timetracking"],
+                        input["issues"][0]["fields"]["timetracking"]
+                    );
+                    assert!(
+                        scoped["issues"][0]["fields"]
+                            .as_object()
+                            .unwrap()
+                            .values()
+                            .any(|value| value == &branch)
+                    );
+                }
+            }
+            let estimates: Value = serde_json::from_slice(
+                &raw(
+                    app,
+                    server,
+                    &[
+                        "board",
+                        "export",
+                        board,
+                        "--format",
+                        "jira",
+                        "--card",
+                        selected["card_id"].as_str().unwrap(),
+                        "--field",
+                        "custom-fields",
+                    ],
+                )
+                .await,
+            )
+            .unwrap();
+            assert_eq!(
+                estimates["issues"][0]["fields"]["timetracking"],
+                json!({"originalEstimateSeconds":7200,"remainingEstimateSeconds":3600})
+            );
+            read(
+                app,
+                server,
+                &[
+                    "list",
+                    "update",
+                    selected["list_id"].as_str().unwrap(),
+                    "--board",
+                    board,
+                    "--wip-limit",
+                    "3",
+                    "--wip-enabled",
+                    "true",
+                    "--wip-soft",
+                    "false",
+                ],
+            )
+            .await
+            .unwrap();
+            let kanboard: Value = serde_json::from_slice(
+                &raw(
+                    app,
+                    server,
+                    &[
+                        "board",
+                        "export",
+                        board,
+                        "--format",
+                        "kanboard",
+                        "--list",
+                        selected["list_id"].as_str().unwrap(),
+                    ],
+                )
+                .await,
+            )
+            .unwrap();
+            assert_eq!(
+                kanboard["columns"],
+                json!([{"title":"Todo","task_limit":3}])
+            );
+            read(
+                app,
+                server,
+                &[
+                    "board", "label", "add", "--board", board, "--name", "Priority",
+                ],
+            )
+            .await
+            .unwrap();
+            for format in ["jira", "openproject"] {
+                let export = external_export(app, server, board, format).await;
+                let field = &export["wekanCustomFieldDefinitions"][0];
+                assert_eq!(field["alwaysOnCard"], false, "{format}");
+                assert_eq!(field["showLabelOnMiniCard"], false, "{format}");
+                assert_eq!(
+                    export["wekanListLimits"][0],
+                    json!({"title":"Todo","value":3,"enabled":true,"soft":false})
+                );
+                if format == "jira" {
+                    assert_eq!(
+                        export["board"]["projectCategory"],
+                        input["board"]["projectCategory"]
+                    );
+                    assert!(
+                        export["board"]["labels"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|name| name == "Priority")
+                    );
+                }
+            }
+        } else {
+            let comment = &native["comments"][0];
+            let detail = read(
+                app,
+                server,
+                &[
+                    "comment",
+                    "get",
+                    comment["_id"].as_str().unwrap(),
+                    "--board",
+                    board,
+                    "--card",
+                    comment["cardId"].as_str().unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                detail["open_project_journal"]["details"],
+                json!(["Status changed"])
+            );
+            assert_eq!(
+                detail["open_project_activity_detail_lengths"],
+                comment["openProjectActivityDetailLengths"]
+            );
+            assert!(detail["open_project_activity_detail_lengths"].is_array());
+            assert_eq!(comment["openProjectJournal"]["comment"], "Note");
+            let exported = external_export(app, server, board, "openproject").await;
+            let embedded = &exported["_embedded"];
+            let source = &native["scrumTransfer"]["releases"][0]["provenance"];
+            assert_eq!(source["openProjectVersionLocked"], true);
+            assert_eq!(source["openProjectVersionSharing"], "tree");
+            assert_eq!(embedded["versions"][0]["sharing"], "tree");
+            assert_eq!(embedded["versions"][0]["status"], "locked");
+            let work = &embedded["elements"][0];
+            assert_eq!(work.get("position"), Some(&Value::Null));
+            assert_eq!(work["scheduleManually"], false);
+            assert_eq!(work["estimatedTime"], "PT3601S");
+            assert_eq!(work["percentageDone"], 25);
+            assert_eq!(work["storyPoints"], 5);
+            for (name, expected) in records.as_object().unwrap() {
+                assert_eq!(&work["_embedded"][name], expected, "{name}");
+            }
+            assert_eq!(work["_links"]["project"]["title"], "Delivery");
+            let activity = &work["_embedded"]["activities"][0];
+            assert_eq!(activity["id"], 2);
+            assert_eq!(activity["details"][0]["raw"], "Status changed");
+            let (key, options) = embedded["customFieldCatalogs"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .next()
+                .unwrap();
+            assert_eq!(
+                embedded["schemas"][0][key]["type"],
+                "CustomField::Hierarchy::Item"
+            );
+            assert_eq!(options[0]["label"], "Low");
+            assert_eq!(work["_links"][key]["href"], "/api/v3/custom_field_items/31");
+        }
+        execute_live_board(app, server, &["delete", board, "--yes"])
+            .await
+            .unwrap();
+        wait_for_live_board_absent(&reqwest::Client::new(), server, token, board).await;
+    }
 }

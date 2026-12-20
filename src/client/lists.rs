@@ -66,6 +66,9 @@ pub struct ListWipLimit {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct ListDocument {
+    pub revision: crate::client::Revision,
+    pub entry_requirements: Option<Vec<String>>,
+    pub import_sync_status: Option<crate::client::lists::ImportSyncStatus>,
     pub policy: Option<String>,
     pub split: Option<bool>,
     pub scrum: Option<ScrumList>,
@@ -122,6 +125,8 @@ pub struct CreateListRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateListRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub swimlane_id: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -151,6 +156,26 @@ pub struct DeleteListResult {
 struct IdResponse {
     #[serde(rename = "_id")]
     id: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct ListWipLimitInput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Number>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soft: Option<bool>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    deny_unknown_fields,
+    rename_all(deserialize = "camelCase", serialize = "snake_case")
+)]
+pub struct ImportSyncStatus {
+    pub source_key: String,
+    pub status_id: String,
 }
 
 impl WekanClient {
@@ -216,12 +241,14 @@ impl WekanClient {
         board_id: &str,
         list_id: &str,
         request: &UpdateListRequest,
+        revision: &crate::client::Revision,
         token: &SecretString,
     ) -> Result<UpdateListResult, ClientError> {
         let body = self
             .execute_success_request(
                 self.http
                     .put(self.list_endpoint(board_id, Some(list_id))?)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(request),
@@ -403,7 +430,7 @@ mod tests {
     use super::{ListDocument, ListSummary, is_valid_list_color, validate_list_document};
 
     #[test]
-    fn color_validation_matches_wekan_v13_28() {
+    fn color_validation_matches_wekan_v13_65() {
         for value in ["white", "silver", "indigo", "#12aBcF"] {
             assert!(is_valid_list_color(value));
         }
@@ -414,7 +441,7 @@ mod tests {
 
     #[test]
     fn list_response_preserves_blank_unset_color() {
-        let list = serde_json::from_value::<ListDocument>(json!({
+        let list = serde_json::from_value::<ListDocument>(json!({"revision":"123",
             "_id": "list-1",
             "title": "Todo",
             "archived": false,
@@ -443,7 +470,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            serde_json::from_value::<ListDocument>(json!({
+            serde_json::from_value::<ListDocument>(json!({"revision":"123",
                 "_id": "list-1",
                 "title": "Todo",
                 "archived": false,
@@ -478,14 +505,4 @@ mod tests {
         assert!(missing_modified_at.is_err());
         assert!(missing_cards_modified_at.is_err());
     }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
-pub struct ListWipLimitInput {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Number>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub soft: Option<bool>,
 }

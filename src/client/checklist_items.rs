@@ -9,12 +9,62 @@ use super::{
     transport::decode_success,
 };
 
+/// Planner, Focalboard and Fizzy retain these three values (models/checklistItems.js).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    deny_unknown_fields,
-    rename_all(deserialize = "camelCase", serialize = "snake_case")
-)]
+#[serde(deny_unknown_fields, rename_all(deserialize = "camelCase"))]
+pub struct PlannerSyncBaseline {
+    pub title: String,
+    pub sort: Number,
+    pub is_finished: bool,
+}
+
+/// Basecamp and Businessmap can also synchronize a due date.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields, rename_all(deserialize = "camelCase"))]
+pub struct DatedSyncBaseline {
+    pub title: String,
+    pub sort: Number,
+    pub is_finished: bool,
+    #[serde(default, deserialize_with = "baseline_due_at")]
+    pub due_at: Option<String>,
+}
+
+fn baseline_due_at<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let date = String::deserialize(d)?;
+    super::datetime::validate_response_date(&date)
+        .map_err(|()| serde::de::Error::custom("invalid synced checklist due date"))?;
+    Ok(Some(date))
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields, rename_all(deserialize = "camelCase"))]
 pub struct ChecklistItemDocument {
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub planner_sync_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub planner_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub focalboard_sync_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub focalboard_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub fizzy_sync_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub fizzy_sync_baseline: Option<PlannerSyncBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub basecamp_sync_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub basecamp_sync_baseline: Option<DatedSyncBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub businessmap_sync_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub businessmap_sync_baseline: Option<DatedSyncBaseline>,
+    pub planka_remote_id: Option<String>,
+    pub planka_sync_title: Option<String>,
+    pub planka_sync_source_key: Option<String>,
+    pub planka_sync_sort: Option<Number>,
+    pub planka_create_started_at: Option<String>,
+    pub planka_sync_finished: Option<bool>,
     #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
     pub assignee_id: Option<String>,
     #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
@@ -136,7 +186,11 @@ impl WekanClient {
         if let Some(date) = &item.due_at {
             require_date(date)?;
         }
-        if let Some(date) = &item.created_at {
+        for date in item
+            .created_at
+            .iter()
+            .chain(item.planka_create_started_at.iter())
+        {
             require_date(date)?;
         }
         Ok(item)

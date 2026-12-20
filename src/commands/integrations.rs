@@ -12,7 +12,7 @@ use crate::{
     client::{ClientError, WekanClientFactory},
     command_result::CommandSuccess,
     commands::client_error::map_client_error_with_not_found,
-    credentials::{CredentialStore, SecretInputProvider},
+    credentials::{CredentialStore, SecretInputProvider, read_nonempty_secret},
     error::AppError,
     input::ConfirmationProvider,
     redaction::Redactor,
@@ -55,7 +55,7 @@ pub(crate) async fn dispatch(
         }
         IntegrationCommand::List(args) => list::execute(args, factory, store).await,
         IntegrationCommand::Get(args) => get::execute(args, factory, store).await,
-        IntegrationCommand::Create(args) => create::execute(args, factory, store).await,
+        IntegrationCommand::Create(args) => create::execute(args, factory, store, secrets).await,
         IntegrationCommand::Update(args) => update::execute(args, factory, store, secrets).await,
         IntegrationCommand::Delete(args) => {
             delete::execute(args, factory, store, confirmation).await
@@ -95,5 +95,37 @@ fn identifier(value: &str) -> Result<String, String> {
         Err("ID must not be empty, whitespace, or dot-only".to_owned())
     } else {
         Ok(value.to_owned())
+    }
+}
+
+#[derive(Debug, Args)]
+struct WebhookOptions {
+    /// Limit deliveries to changes in these fields. Repeat to select several fields.
+    #[arg(long = "changed-field", value_parser = ["dates","members","customFields","listId"])]
+    changed_fields: Vec<String>,
+    /// Read the webhook signing secret from stdin, removing one final LF or CRLF.
+    /// Wekan trims surrounding whitespace and clears the secret on whitespace-only updates.
+    #[arg(long)]
+    signing_secret_stdin: bool,
+}
+
+impl WebhookOptions {
+    fn signing_secret(
+        &self,
+        secrets: &dyn SecretInputProvider,
+    ) -> Result<Option<secrecy::SecretString>, AppError> {
+        if self.signing_secret_stdin {
+            read_nonempty_secret(
+                secrets,
+                "signing secret stdin must not be empty; no request was sent",
+            )
+            .map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn filters(self, clear: bool) -> Option<Vec<String>> {
+        (clear || !self.changed_fields.is_empty()).then_some(self.changed_fields)
     }
 }

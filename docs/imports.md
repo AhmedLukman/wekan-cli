@@ -1,6 +1,6 @@
 # Imports
 
-Import commands use Wekan v13.28's native REST endpoints. They accept ordinary
+Import commands use Wekan v13.65's native REST endpoints. They accept ordinary
 files or `-` for stdin, require stored credentials, and run directly without a
 confirmation prompt. Use `--output json` for stable machine-readable results.
 They do not retry requests: repeated imports create additional resources.
@@ -76,7 +76,7 @@ wekan board import issues.json --source github --members-mapping-file members.js
 
 Omitting `--source` selects `POST /api/boards/import`. An explicit source selects
 `POST /api/boards/import/{source}`, including `--source wekan`. Supported sources
-are all 85 keys in the pinned catalog:
+are all 106 keys in the pinned catalog:
 
 ```text
 wekan trello csv excel jira kanboard deck openproject
@@ -90,13 +90,15 @@ googletakeout slack mattermost telegram whatsapp discord rocketchat evernote
 sandstormwekan sandstormprioritize sandstormyatl sandstormmutodo sandstormsandchat sandstormethercalc sandstormradicalecalendar sandstormradicalecontacts
 sandstormdavros sandstormhackercms sandstormgogs wordpress wordpressjson ghost blogger markdownsite
 htmlsite substack sandstormwordpress onenote teams
+youtrackapi focalboardapi todoistapi azuredevopsapi mslistsapi linearapi clickupapi
+mondayapi planeapi vikunjaapi teamworkapi wrikeapi redmineapi tasksorgcaldav
+plannerapi businessmapapi notionapi meistertaskapi fizzyapi quireapi ticktickapi
 ```
 
-Telegram and Discord accept their native JSON exports. Wekan v13.28 advertises ZIP input for both sources and stages those archives successfully. Submitting either ZIP to `board import` returns HTTP 500 (W13-002).
-
-Wekan v13.28 returns HTTP 500 when its own WordPress WXR or Blogger Atom
-export is submitted to the matching import source (W13-001). These formats
-are available in the CLI and return the native error. [Compatibility ledger](https://github.com/AhmedLukman/wekan-cli/blob/main/docs/compatibility.md)
+Telegram and Discord accept JSON and ZIP input. Wekan can also read its own
+WordPress WXR and Blogger Atom exports. The 21 additional API source formats
+accept JSON documents obtained from the named services. The CLI reads a local
+file or stdin and sends it to Wekan for import.
 
 The source is explicit. Plane, Notion, and Vikunja detect ZIP/XLSX encodings
 from the filename extension when `--input-format auto` is used. For stdin or an
@@ -148,9 +150,11 @@ regular-file handle; stdin is staged on disk before the request and removed
 afterwards. Archives are not extracted or rewritten by the CLI.
 
 Optional `--swimlane`, `--list`, `--card`, and `--checklist` selectors are sent
-together as supplied. Scope IDs require 1–64 ASCII letters, digits, underscores,
-or hyphens. Native card scope takes precedence over list and swimlane scope.
-**Wekan v13.28 ignores checklist scope**, so `--checklist` alone can still import
+together as supplied. Scope IDs accept 1–64 ASCII letters, digits, underscores,
+or hyphens. Only `--card` also accepts `sync-` or `sync-replacement-` followed
+by exactly 64 lowercase hexadecimal digits. Native card scope takes precedence
+over list and swimlane scope.
+**Wekan v13.65 ignores checklist scope**, so `--checklist` alone can still import
 the whole document into the destination board. No client emulation occurs.
 
 Repeat `--field` for selected sections: `card-details`, `board-header`,
@@ -243,6 +247,4 @@ Field selection, file/stdin acquisition, authentication and timeout controls
 work in both modes. New-board imports do not return scoped resource counters.
 
 Default member mapping and `--members-mode me` both return a new board ID for
-a valid native export. Scoped import can still restore cards with zero attachments
-because the exporter omits the IDs the importer expects in attachment filenames
-(W12-004).
+a valid native export. Scoped import matches the ID-prefixed attachment filenames in native ZIP exports.

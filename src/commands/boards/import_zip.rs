@@ -36,9 +36,10 @@ pub struct ImportZipArgs {
     pub swimlane: Option<String>,
     #[arg(long, value_parser = exports::scope_id)]
     pub list: Option<String>,
-    #[arg(long, value_parser = exports::scope_id)]
+    /// Destination card ID, including synchronized and replacement card IDs.
+    #[arg(long, value_parser = exports::card_scope_id)]
     pub card: Option<String>,
-    /// Sent to Wekan, but ignored by its v13.28 importer.
+    /// Sent to Wekan, but ignored by its v13.65 importer.
     #[arg(long, value_parser = exports::scope_id)]
     pub checklist: Option<String>,
     /// Send the stored token as authToken instead of Bearer authentication.

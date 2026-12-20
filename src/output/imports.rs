@@ -46,7 +46,7 @@ pub(super) fn zip(data: &ZipImportSuccess) -> String {
         ("Requested list", &data.list_id),
         ("Requested card", &data.card_id),
         (
-            "Requested checklist (ignored by Wekan v13.28)",
+            "Requested checklist (ignored by Wekan v13.65)",
             &data.checklist_id,
         ),
     ] {

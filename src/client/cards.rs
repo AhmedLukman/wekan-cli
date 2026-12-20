@@ -1,29 +1,37 @@
 use crate::client::metadata::*;
-use reqwest::header::ACCEPT;
+use reqwest::{StatusCode, header::ACCEPT};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Number;
 
-use super::{ClientError, WekanClient, transport::decode_success};
+use super::{ClientError, WekanClient, decoding::decode_value, transport::decode_success};
 
 mod archival;
 pub mod bot_runs;
+pub mod bulk;
 mod copy;
+mod custom_fields;
+mod effort;
 mod export;
 pub mod import;
-mod reads;
-pub use copy::{CardCopyPosition, CopyCardRequest};
-pub use reads::SwimlaneCardSummary;
-pub mod bulk;
-mod custom_fields;
+mod inputs;
 pub mod membership;
+mod reads;
+pub(crate) mod sync;
+
 pub use archival::{ArchiveCardResult, RestoreCardResult};
+pub use copy::{CardCopyPosition, CopyCardRequest};
 pub(crate) use custom_fields::validate_custom_field_query_value;
 pub use custom_fields::{SetCardCustomFieldRequest, SetCardCustomFieldResponse};
-mod inputs;
+pub use effort::{
+    AssigneeEffort, EffortReceipt, EffortTotals, EffortUpdate, IndividualEffort,
+    StoredAssigneeEffort,
+};
 pub use inputs::{
     CardCustomFieldInput, CardLocationInput, CardPokerInput, CardStickerInput, CardVoteInput,
+    UpdateCardRequest,
 };
+pub use reads::{BoardCardChanges, BoardCardSummary, HistoryEntry, SwimlaneCardSummary};
 
 const MAX_CARD_COLLECTION_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -55,7 +63,7 @@ pub const CARD_COLORS: &[&str] = &[
     "indigo",
 ];
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CardDateInput {
     Text(String),
@@ -74,6 +82,13 @@ impl From<String> for CardDateInput {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct CardSummary {
+    pub assignee_effort: Option<crate::client::cards::AssigneeEffort>,
+    pub comments_count: u64,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub last_comment_at: Option<String>,
+    pub checklist_items_total: u64,
+    pub checklist_items_finished: u64,
+    pub attachments_count: u64,
     pub board_id: Option<String>,
     pub modified_at: Option<String>,
     pub date_last_activity: Option<String>,
@@ -219,7 +234,10 @@ pub struct CardPoker {
     deny_unknown_fields,
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
-pub struct CardDocument {
+pub struct CardDocument<E = AssigneeEffort> {
+    pub assignee_effort: Option<E>,
+    pub reminder_at: Option<String>,
+    pub revision: Option<crate::client::Revision>,
     pub flow: Option<Box<CardFlow>>,
     pub estimated_hours: Option<Number>,
     pub billable: Option<bool>,
@@ -228,7 +246,90 @@ pub struct CardDocument {
     pub scrum: Option<Box<ScrumCard>>,
     pub drawings: Option<Vec<CardDrawing>>,
     pub custom_field_links: Option<Vec<CardCustomFieldLink>>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
     pub sync_last_source: Option<Box<CardSyncLastSource>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub sync_checklist_source_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub sync_parent_id: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub sync_dependency_keys: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub notion_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub teamwork_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub asana_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub clickup_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub linear_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub planka_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub wrike_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub monday_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub repository_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub taiga_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub kanboard_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub fizzy_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub planner_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub businessmap_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub meistertask_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub redmine_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub basecamp_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub plane_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub deck_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub todoist_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub kanbanflow_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub trello_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub jira_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub open_project_synced_member_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub open_project_synced_watcher_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub jira_synced_voter_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub open_project_time_entries_omitted: Option<u64>,
+    #[serde(default, deserialize_with = "super::decoding::present_objects")]
+    pub open_project_time_entries: Option<Vec<StoredTimeEntry>>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub sync_archived_from_source_at: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_enum")]
+    pub sync_ms_todo_previous_status: Option<MsTodoPreviousStatus>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub sync_todoist_occurrence: Option<SyncTodoistOccurrence>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub google_task_order_baseline: Option<GoogleTaskOrderBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub google_task_parent_baseline: Option<GoogleTaskParentBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub planka_label_baseline: Option<PlankaLabelBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub jira_label_baseline: Option<JiraLabelBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub ms_todo_label_baseline: Option<MsTodoLabelBaseline>,
+    #[serde(default, deserialize_with = "super::decoding::present_objects")]
+    pub jira_issue_history: Option<Vec<JiraIssueHistoryEntry>>,
+    #[serde(default, deserialize_with = "super::decoding::present_objects")]
+    pub jira_remote_links: Option<Vec<JiraRemoteLink>>,
     pub email: Option<Box<CardEmail>>,
 
     pub scrum_revision: Option<serde_json::Number>,
@@ -373,69 +474,6 @@ pub struct CreateCardRequest {
     pub end_at: Option<CardDateInput>,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateCardRequest {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub move_reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sort: Option<Number>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label_ids: Option<Vec<Option<String>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requested_by: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub assigned_by: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub received_at: Option<CardDateInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub start_at: Option<CardDateInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub due_at: Option<CardDateInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub end_at: Option<CardDateInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spent_time: Option<Number>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_over_time: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub members: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub assignees: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub due_complete: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub swimlane_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub list_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_board_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_swimlane_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_list_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub archive: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub vote: Option<CardVoteInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub poker: Option<CardPokerInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_fields: Option<Vec<CardCustomFieldInput>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stickers: Option<Vec<CardStickerInput>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub locations: Option<Vec<CardLocationInput>>,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CreateCardResult {
     pub card_id: String,
@@ -494,7 +532,7 @@ impl WekanClient {
             )
             .await?;
         let card = decode_success(&body, "card", true)?;
-        validate_card_document(card)
+        validate_card_read(card)
     }
 
     pub async fn create_card(
@@ -526,15 +564,18 @@ impl WekanClient {
         list_id: &str,
         card_id: &str,
         request: &UpdateCardRequest,
+        revision: &crate::client::Revision,
         token: &SecretString,
-    ) -> Result<UpdateCardResult, ClientError> {
+    ) -> Result<UpdateCardResult, UpdateCardError> {
         let body = self
-            .execute_success_request(
+            .execute_success_request_with_error(
                 self.http
                     .put(self.card_endpoint(board_id, list_id, Some(card_id))?)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(request),
+                update_card_error,
             )
             .await?;
         let response: IdResponse = decode_success(&body, "card update", true)?;
@@ -618,6 +659,7 @@ fn validate_card_summaries(cards: Vec<CardSummary>) -> Result<Vec<CardSummary>, 
         for (field, value) in [
             ("modifiedAt", card.modified_at.as_deref()),
             ("dateLastActivity", card.date_last_activity.as_deref()),
+            ("lastCommentAt", card.last_comment_at.as_deref()),
             ("receivedAt", card.received_at.as_deref()),
             ("startAt", card.start_at.as_deref()),
             ("dueAt", card.due_at.as_deref()),
@@ -629,7 +671,56 @@ fn validate_card_summaries(cards: Vec<CardSummary>) -> Result<Vec<CardSummary>, 
     Ok(cards)
 }
 
-fn validate_card_document(card: CardDocument) -> Result<CardDocument, ClientError> {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MissingCardField {
+    pub id: String,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub label_key: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum UpdateCardError {
+    #[error(transparent)]
+    Client(#[from] ClientError),
+    #[error("required card fields are missing")]
+    EntryRequirements(EntryRequirementsError),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct EntryRequirementsError {
+    pub error: String,
+    pub code: String,
+    pub missing_fields: Vec<MissingCardField>,
+}
+
+fn update_card_error(
+    status: StatusCode,
+    body: &[u8],
+) -> Result<Option<UpdateCardError>, ClientError> {
+    if status != StatusCode::UNPROCESSABLE_ENTITY {
+        return Ok(None);
+    }
+    let Ok(value) = serde_json::from_slice(body) else {
+        return Ok(None);
+    };
+    let error = decode_value(value, "card entry requirements", false)?;
+    Ok(Some(UpdateCardError::EntryRequirements(error)))
+}
+
+fn validate_card_read(card: CardDocument) -> Result<CardDocument, ClientError> {
+    if card.revision.is_none() {
+        return Err(protocol_error(
+            "the card response lacks a revision".to_string(),
+        ));
+    }
+    validate_card_document(card)
+}
+
+fn validate_card_document<E>(card: CardDocument<E>) -> Result<CardDocument<E>, ClientError> {
     require_non_empty(&card.card_id, "card", "card id")?;
     require_non_empty(&card.swimlane_id, "card", "swimlane id")?;
     require_non_empty(&card.user_id, "card", "user id")?;
@@ -654,6 +745,10 @@ fn validate_card_document(card: CardDocument) -> Result<CardDocument, ClientErro
         ("flowStartAt", card.flow_start_at.as_deref()),
         ("pomodoroStartAt", card.pomodoro_start_at.as_deref()),
         ("archivedAt", card.archived_at.as_deref()),
+        (
+            "syncArchivedFromSourceAt",
+            card.sync_archived_from_source_at.as_deref(),
+        ),
         ("deletedAt", card.deleted_at.as_deref()),
         ("receivedAt", card.received_at.as_deref()),
         ("startAt", card.start_at.as_deref()),
@@ -813,7 +908,7 @@ mod tests {
     use super::{CardDocument, CardSummary, is_valid_card_color};
 
     #[test]
-    fn color_validation_matches_wekan_v13_28() {
+    fn color_validation_matches_wekan_v13_65() {
         for value in ["white", "silver", "indigo", "#12aBcF"] {
             assert!(is_valid_card_color(value));
         }

@@ -73,7 +73,7 @@ fn transfer_and_card_read_invalid_inputs_fail_before_target_resolution() {
     for args in [
         vec!["card", "get", "c", "--board", "b"],
         vec!["card", "get", "c", "--list", "l"],
-        vec!["card", "list", "--board", "b"],
+        vec!["card", "list", "--list", "l"],
         vec![
             "card",
             "list",

@@ -2,6 +2,7 @@
 mod documents;
 mod dynamic_fields;
 mod external_documents;
+mod openproject_records;
 mod scrum_transfer;
 mod validation;
 mod website_chat;
@@ -476,6 +477,10 @@ impl std::str::FromStr for ExportFormat {
 }
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum ExportTarget {
+    Personal,
+    Admin {
+        dataset: String,
+    },
     Chart {
         board_id: String,
         chart_key: String,
@@ -496,6 +501,7 @@ pub(crate) enum ExportTarget {
 }
 #[derive(Debug, Default)]
 pub struct ExportRequest {
+    pub user_id: Option<String>,
     pub board_ids: Vec<String>,
     pub chart: Option<ChartExportOptions>,
     pub fields: Vec<String>,
@@ -554,6 +560,29 @@ pub(super) fn protocol(message: &str) -> ClientError {
 }
 
 impl WekanClient {
+    pub(crate) async fn export_personal_data(
+        &self,
+        options: ExportOptions<'_>,
+        file: &mut File,
+    ) -> Result<ExportMetadata, ExportError> {
+        self.export_api_path(&["user", "export"], options, file)
+            .await
+    }
+
+    pub(crate) async fn export_admin_csv(
+        &self,
+        dataset: &str,
+        options: ExportOptions<'_>,
+        file: &mut File,
+    ) -> Result<ExportMetadata, ExportError> {
+        self.export_api_path(
+            &["admin", "export", &format!("{dataset}.csv")],
+            options,
+            file,
+        )
+        .await
+    }
+
     pub async fn export_board_chart(
         &self,
         board: &str,
@@ -651,6 +680,7 @@ impl WekanClient {
                 pairs.append_pair("fields", &request.fields.join(","));
             }
             for (key, value) in [
+                ("userId", &request.user_id),
                 ("swimlaneId", &request.swimlane_id),
                 ("listId", &request.list_id),
                 ("cardId", &request.card_id),

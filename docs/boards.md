@@ -1,6 +1,6 @@
 # Boards
 
-The authenticated `wekan board` family implements the core Wekan v13.28 board
+The authenticated `wekan board` family implements the core Wekan v13.65 board
 lifecycle:
 
 ```text
@@ -8,7 +8,7 @@ wekan board list [--public]
 wekan board count
 wekan board get <BOARD_ID>
 wekan board create --title <TITLE> [--permission private|public|instance] [--color <COLOR>]
-wekan board rename <BOARD_ID> --title <TITLE>
+wekan board rename <BOARD_ID> --title <TITLE> --revision <REVISION>
 wekan board copy <BOARD_ID> [--title <TEXT>]
 wekan board delete <BOARD_ID> [--yes]
 ```
@@ -38,7 +38,7 @@ not counts of boards visible to the authenticated caller.
 
 `--title` must be non-empty. The authenticated caller is always the initial
 active board administrator. Permission defaults to `private`, and color defaults to
-`belize`. Accepted v13.28 colors are `belize`, `nephritis`, `pomegranate`,
+`belize`. Accepted v13.65 colors are `belize`, `nephritis`, `pomegranate`,
 `pumpkin`, `wisteria`, `moderatepink`, `strongcyan`, `limegreen`, `midnight`,
 `dark`, `relax`, `corteza`, `appleglasspastel`, `clearblue`, `cleargreen`,
 `clearorange`, `clearpink`, `clearpurple`, `clearred`, `natural`, `modern`,
@@ -46,13 +46,13 @@ active board administrator. Permission defaults to `private`, and color defaults
 
 The former creation options `--owner`, `--is-admin`, `--is-active`,
 `--no-comments`, `--comment-only`, and `--worker` have been removed because
-v13.28 ignores these inputs. Change membership through `board member` commands
+v13.65 ignores these inputs. Change membership through `board member` commands
 after creation. `rename` requires a non-empty title and verifies both the ID
 and title returned by Wekan.
 
 ## Board detail
 
-`board get` returns the complete normalized v13.28 board model. Names are
+`board get` returns the complete normalized v13.65 board model. Names are
 snake_case, `_id` becomes `board_id`, `backgroundImageURL` becomes
 `background_image_url`, and the model's `type` becomes `board_type`. It includes
 identity, timestamps, ordering, typed members, sharing records, labels,
@@ -69,7 +69,18 @@ limit, split lists, ordering and visibility of card sections, and normalized
 shop settings when configured. Shop payment methods expose typed fields for
 the payment method selected by the board owner.
 
-Known enum fields accept only their corrected v13.28 values, and timestamp
+For Jira imports, `board get` includes `jira_project_category`,
+`jira_project_identity` and `jira_project_statuses` when Wekan retained them.
+Identity can include previous project keys, issue types, roles and schemes.
+In both `board get` and `board label list`, an imported component label can
+include `jira_component` with its ID, description, assignment defaults,
+display names and mapped Wekan user IDs. Other labels have a null
+`jira_component`.
+For linked imports such as Microsoft Lists, `import_sync_source` contains
+the provider `type`, site `url` and `project_key`. These fields are null
+when absent.
+
+Known enum fields accept only their corrected v13.65 values, and timestamp
 fields must contain RFC 3339 date-times. Other values cause a protocol error.
 
 Known omitted scalar fields are JSON `null`. Omitted `labels`, `watchers`,
@@ -129,7 +140,7 @@ wekan board card-settings update --board BOARD_ID --allows-attachments false --a
 wekan --output json board card-settings update --board BOARD_ID --card-aging true --card-aging-days1 7 --card-aging-days2 14 --card-aging-days3 28
 ```
 
-All 121 boolean flags accept `<true|false>`:
+All 124 boolean flags accept `<true|false>`:
 
 - `--allows-card-counter-list`
 - `--card-aging`
@@ -138,6 +149,9 @@ All 121 boolean flags accept `<true|false>`:
 - `--allows-attachments`
 - `--allows-checklists`
 - `--allows-comments`
+- `--allows-minicard-menu`
+- `--show-card-avatar-full-names`
+- `--show-minicard-avatar-full-names`
 - `--allows-description-title`
 - `--allows-description-text`
 - `--allows-activities`
@@ -260,7 +274,7 @@ restricted. Flags cannot repeat. Use `wekan api request` for Wekan's broader
 string/JSON input coercions.
 
 Both reads and updates return `board_id` and a complete `settings` object with
-all 121 boolean settings and three aging thresholds, including optional flags
+all 124 boolean settings and three aging thresholds, including optional flags
 set through Wekan's board settings interface. Updates also return
 `submitted_fields` in corrected-contract order. Settings
 keys match the snake_case names in `board get`. Omitted response properties
@@ -291,12 +305,9 @@ as one path segment and rejects empty values and the exact values `.` and `..`
 before HTTP. Wekan handles trimming, lowercasing, and validation. Removal runs
 directly without confirmation or `--yes`.
 
-On Wekan v13.28, adding a valid domain or removing an existing domain as a
-board or site administrator returns HTTP 500. The sharing list stays unchanged
-because the REST handler calls `setBoardDomains` without a DDP user identity.
-The CLI returns `server_error` and exit 5. Removing a domain that the board does
-not share with returns HTTP 404 and `not_found`.
-[Wekan domain routes](https://github.com/wekan/wekan/blob/v13.28/server/models/boards.js#L1686-L1787)
+Board and site administrators can add and remove sharing domains.
+Removing a domain that the board does not share with returns HTTP 404.
+[Wekan domain routes](https://github.com/wekan/wekan/blob/v13.65/server/models/boards.js)
 
 Domain list success contains `{board_id, domains}`. Each record has `domain`
 and `is_active`. Native successful mutation arrays are modeled as
@@ -345,15 +356,36 @@ For modern size/storage metadata and transfers, use the
 
 ```console
 wekan board view-settings get --board BOARD_ID
-wekan board view-settings update --board BOARD_ID --default-private-view board-view-swimlanes --view-order board-view-swimlanes --view-order board-view-cal
-wekan board view-settings update --board BOARD_ID --view-settings '{"board-view-cal":{"showOnPublic":false,"showOnPrivate":true}}'
+wekan board view-settings update --board BOARD_ID --default-private-view board-view-swimlanes --view-order board-view-swimlanes --view-order board-view-cal --revision <REVISION>
+wekan board view-settings update --board BOARD_ID --view-settings '{"board-view-cal":{"showOnPublic":false,"showOnPrivate":true}}' --revision <REVISION>
 wekan board card-field-order get --board BOARD_ID
 wekan board card-field-order update --board BOARD_ID --field description --field labels --field dates
 wekan board card-field-order update --board BOARD_ID --reset
 ```
 
-View updates require at least one of `--view-settings`, `--default-public-view`,
+View updates require a revision and at least one of `--auto-width`, `--default-list-width`, `--view-settings`, `--default-public-view`,
 `--default-private-view`, or repeated `--view-order`. Card order updates require
 repeated `--field` values or `--reset`; these forms conflict. Reads return the
 server's normalized settings and available section keys. Updates use native
 board administrator permissions and preserve Wekan's ordering rules.
+
+## Revisions and member names
+
+`board get` returns `revision`. Pass it unchanged to `board rename` and
+`board label delete`. A stale value returns HTTP 412. Label deletion removes
+the label from the board and its cards and needs confirmation or `--yes`.
+Only board or site administrators should attempt it. Wekan v13.65 can
+disable an ordinary member's account after denying the request (W13-006).
+
+```console
+wekan board member list --board BOARD_ID --directory
+wekan board label delete LABEL_ID --board BOARD_ID --revision REVISION --yes
+wekan board view-settings get --board BOARD_ID
+wekan board view-settings update --board BOARD_ID --revision REVISION --auto-width false --default-list-width 420
+```
+
+`--directory` selects Wekan's member directory with IDs, names, initials,
+roles and active status. Inactive members remain listed with a null role.
+Without it, the command reads board membership flags.
+View settings return `settings.revision`. The default list width is in pixels
+and must be at least 200. Either width option can be sent on its own.

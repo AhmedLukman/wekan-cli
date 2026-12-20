@@ -22,7 +22,7 @@ pub struct CommentArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum CommentCommand {
-    /// List comments on a card.
+    /// List board comments, optionally restricted to one card or a timestamp.
     List(list::ListArgs),
 
     /// Show one card comment.

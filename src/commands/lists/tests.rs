@@ -157,6 +157,25 @@ async fn dispatch(
 #[test]
 fn parser_exposes_only_crud_and_validates_update_groups() {
     for arguments in [
+        vec![
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+            "--swimlane-id",
+            "s",
+        ],
+        vec![
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+            "--clear-swimlane",
+        ],
         vec!["list", "--board", "board-1"],
         vec!["get", "--board", "board-1", "list-1"],
         vec!["create", "--board", "board-1", "--title", "Todo"],
@@ -169,9 +188,20 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
             "--swimlane-id",
             "swimlane-1",
         ],
-        vec!["update", "--board", "board-1", "list-1", "--title", "Doing"],
         vec![
             "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+            "--title",
+            "Doing",
+        ],
+        vec![
+            "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "list-1",
@@ -192,11 +222,35 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
     }
 
     for invalid in [
-        vec!["wekan", "list", "update", "--board", "board-1", "list-1"],
         vec![
             "wekan",
             "list",
             "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+            "--swimlane-id",
+            "s",
+            "--clear-swimlane",
+        ],
+        vec![
+            "wekan",
+            "list",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+        ],
+        vec![
+            "wekan",
+            "list",
+            "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "list-1",
@@ -205,12 +259,23 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
             "--clear-starred",
         ],
         vec![
-            "wekan", "list", "update", "--board", "board-1", "list-1", "--color", "belize",
+            "wekan",
+            "list",
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "list-1",
+            "--color",
+            "belize",
         ],
         vec![
             "wekan",
             "list",
             "update",
+            "--revision",
+            "123",
             "--board",
             "board-1",
             "list-1",
@@ -231,6 +296,8 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
     let long_title = "x".repeat(1001);
     list_command(&[
         "update",
+        "--revision",
+        "123",
         "--board",
         "board-1",
         "list-1",
@@ -241,6 +308,8 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
     let five_hundred_emojis = "😀".repeat(500);
     list_command(&[
         "update",
+        "--revision",
+        "123",
         "--board",
         "board-1",
         "list-1",
@@ -251,6 +320,8 @@ fn parser_exposes_only_crud_and_validates_update_groups() {
     let five_hundred_one_emojis = "😀".repeat(501);
     list_command(&[
         "update",
+        "--revision",
+        "123",
         "--board",
         "board-1",
         "list-1",
@@ -313,7 +384,8 @@ async fn collection_get_create_and_update_return_stable_typed_results() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/lists/list%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "list/1",
+            "revision":"123","_id": "list/1",
+            "importSyncStatus": {"sourceKey":"source-1","statusId":"status-2"},
             "title": "Todo",
             "starred": false,
             "archived": false,
@@ -382,6 +454,10 @@ async fn collection_get_create_and_update_return_stable_typed_results() {
         Some("2026-08-28T00:30:00Z")
     );
     assert_eq!(list.list_type, "list");
+    assert_eq!(
+        serde_json::to_value(&list).unwrap()["import_sync_status"],
+        json!({"source_key":"source-1","status_id":"status-2"})
+    );
 
     let CommandSuccess::ListCreated(created) = dispatch(
         list_command(&[
@@ -406,6 +482,8 @@ async fn collection_get_create_and_update_return_stable_typed_results() {
     let CommandSuccess::ListUpdated(updated) = dispatch(
         list_command(&[
             "update",
+            "--revision",
+            "123",
             "--board",
             "board/1",
             "list/1",
@@ -582,7 +660,16 @@ async fn update_maps_404_and_mutation_protocol_failures_are_ambiguous() {
     let store = FakeCredentialStore::authenticated(&server);
 
     let not_found = dispatch(
-        list_command(&["update", "--board", "board-1", "missing", "--title", "New"]),
+        list_command(&[
+            "update",
+            "--revision",
+            "123",
+            "--board",
+            "board-1",
+            "missing",
+            "--title",
+            "New",
+        ]),
         &factory(&server),
         &store,
         &FakeConfirmationProvider::accepting(),

@@ -30,6 +30,8 @@ pub struct ExportSuccess {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportResource {
+    Personal,
+    Admin,
     Board,
     Boards,
     Chart,
@@ -44,6 +46,8 @@ impl ExportSuccess {
         response: ExportMetadata,
     ) -> Self {
         let (resource, board_id, list_id, card_id, attachment_id, chart_key) = match target {
+            ExportTarget::Personal => (ExportResource::Personal, None, None, None, None, None),
+            ExportTarget::Admin { .. } => (ExportResource::Admin, None, None, None, None, None),
             ExportTarget::AllBoards => (ExportResource::Boards, None, None, None, None, None),
             ExportTarget::Chart {
                 board_id,

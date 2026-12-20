@@ -98,10 +98,10 @@ fn saved_tokens(user: &str) -> Value {
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Compose Wekan v13.28 stack and WEKAN_TOKEN_E2E_URL"]
-async fn complete_user_token_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Compose Wekan v13.65 stack and WEKAN_TOKEN_E2E_URL"]
+async fn complete_user_token_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_TOKEN_E2E_URL")
-        .expect("set WEKAN_TOKEN_E2E_URL to a fresh isolated v13.28 stack");
+        .expect("set WEKAN_TOKEN_E2E_URL to a fresh isolated v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)

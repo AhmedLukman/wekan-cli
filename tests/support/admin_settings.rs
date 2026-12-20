@@ -1,4 +1,4 @@
-//! Explicit pinned v12.57 field inventory, shared only by verification.
+//! Explicit pinned v13.65 field inventory, shared only by verification.
 pub const GLOBAL_FIELDS: &[(&str, &str, &str, bool)] = &[
     (
         "disableRegistration",
@@ -37,6 +37,24 @@ pub const GLOBAL_FIELDS: &[(&str, &str, &str, bool)] = &[
         "hideBoardMemberList",
         "hide_board_member_list",
         "--hide-board-member-list",
+        true,
+    ),
+    (
+        "showCardAvatarFullNames",
+        "show_card_avatar_full_names",
+        "--show-card-avatar-full-names",
+        true,
+    ),
+    (
+        "showMinicardAvatarFullNames",
+        "show_minicard_avatar_full_names",
+        "--show-minicard-avatar-full-names",
+        true,
+    ),
+    (
+        "allowDomainInvitations",
+        "allow_domain_invitations",
+        "--allow-domain-invitations",
         true,
     ),
     (

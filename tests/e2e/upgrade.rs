@@ -312,10 +312,10 @@ async fn nested_metadata_lifecycle(
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_UPGRADE_E2E_URL"]
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_UPGRADE_E2E_URL"]
 async fn native_api_extensions_complete_lifecycle() {
     let server = env::var("WEKAN_UPGRADE_E2E_URL")
-        .expect("set WEKAN_UPGRADE_E2E_URL to a fresh isolated v13.28 stack");
+        .expect("set WEKAN_UPGRADE_E2E_URL to a fresh isolated v13.65 stack");
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -571,6 +571,10 @@ async fn native_api_extensions_complete_lifecycle() {
             "board-view-lists",
             "--view-order",
             "board-view-lists",
+            "--auto-width",
+            "false",
+            "--default-list-width",
+            "420",
         ],
     )
     .await
@@ -586,6 +590,8 @@ async fn native_api_extensions_complete_lifecycle() {
         views["settings"]["default_private_board_view"],
         "board-view-lists"
     );
+    assert_eq!(views["settings"]["auto_width"], false);
+    assert_eq!(views["settings"]["default_list_width"], 420);
     run(
         &app,
         &server,

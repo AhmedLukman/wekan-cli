@@ -35,6 +35,9 @@ pub enum SettingsCommand {
     "hide_logo",
     "hide_card_counter_list",
     "hide_board_member_list",
+    "show_card_avatar_full_names",
+    "show_minicard_avatar_full_names",
+    "allow_domain_invitations",
     "custom_login_logo_image_url",
     "custom_login_logo_link_url",
     "custom_help_link_url",
@@ -74,6 +77,9 @@ pub enum SettingsCommand {
     "hide_logo",
     "hide_card_counter_list",
     "hide_board_member_list",
+    "show_card_avatar_full_names",
+    "show_minicard_avatar_full_names",
+    "allow_domain_invitations",
     "custom_login_logo_image_url",
     "custom_login_logo_link_url",
     "custom_help_link_url",
@@ -101,7 +107,7 @@ pub enum SettingsCommand {
     "support_page_public",
     "support_title",
     "support_page_text",
-]).required(true).multiple(true)), after_help = "Only the v13.28 REST allowlist is supported; SMTP/mailServer is excluded. Omitted fields remain unchanged. JSON source options conflict with all setting flags.")]
+]).required(true).multiple(true)), after_help = "Only the v13.65 REST allowlist is supported; SMTP/mailServer is excluded. Omitted fields remain unchanged. JSON source options conflict with all setting flags.")]
 pub struct UpdateArgs {
     #[command(flatten)]
     source: input::SourceArgs,
@@ -132,6 +138,15 @@ pub struct UpdateArgs {
     /// Set hide board member list. Explicit true or false.
     #[arg(long = "hide-board-member-list")]
     hide_board_member_list: Option<bool>,
+    /// Set show card avatar full names. Explicit true or false.
+    #[arg(long = "show-card-avatar-full-names")]
+    show_card_avatar_full_names: Option<bool>,
+    /// Set show minicard avatar full names. Explicit true or false.
+    #[arg(long = "show-minicard-avatar-full-names")]
+    show_minicard_avatar_full_names: Option<bool>,
+    /// Set allow domain invitations. Explicit true or false.
+    #[arg(long = "allow-domain-invitations")]
+    allow_domain_invitations: Option<bool>,
     /// Set custom login logo image url.
     #[arg(long = "custom-login-logo-image-url")]
     custom_login_logo_image_url: Option<String>,
@@ -253,6 +268,9 @@ pub(crate) async fn execute(
                     hide_logo: args.hide_logo.map(Some),
                     hide_card_counter_list: args.hide_card_counter_list.map(Some),
                     hide_board_member_list: args.hide_board_member_list.map(Some),
+                    show_card_avatar_full_names: args.show_card_avatar_full_names.map(Some),
+                    show_minicard_avatar_full_names: args.show_minicard_avatar_full_names.map(Some),
+                    allow_domain_invitations: args.allow_domain_invitations.map(Some),
                     custom_login_logo_image_url: args.custom_login_logo_image_url.map(Some),
                     custom_login_logo_link_url: args.custom_login_logo_link_url.map(Some),
                     custom_help_link_url: args.custom_help_link_url.map(Some),
@@ -343,6 +361,15 @@ fn submitted_fields(request: &UpdateGlobalSettings) -> Vec<GlobalSettingField> {
     }
     if request.hide_board_member_list.is_some() {
         fields.push(GlobalSettingField::HideBoardMemberList);
+    }
+    if request.show_card_avatar_full_names.is_some() {
+        fields.push(GlobalSettingField::ShowCardAvatarFullNames);
+    }
+    if request.show_minicard_avatar_full_names.is_some() {
+        fields.push(GlobalSettingField::ShowMinicardAvatarFullNames);
+    }
+    if request.allow_domain_invitations.is_some() {
+        fields.push(GlobalSettingField::AllowDomainInvitations);
     }
     if request.custom_login_logo_image_url.is_some() {
         fields.push(GlobalSettingField::CustomLoginLogoImageUrl);

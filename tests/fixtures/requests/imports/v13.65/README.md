@@ -1,0 +1,5 @@
+Most fixtures exercise import sources without a matching single-board export. Each contains a small synthetic board, task, message, or post. The ZIPs contain ordinary Slack, Google Takeout, Substack, Sandstorm, Telegram, or Discord app data. The Telegram and Discord ZIPs contain their corresponding JSON fixtures for comparing the two advertised encodings. The three Sandstorm grains carry SQLite databases in the layouts used by the tagged server. The live catalog checks the imported records after submitting each file through the CLI.
+
+The synthetic `jira-project.json` covers project identity, components, statuses, issue links, history, progress and a dated worklog. Its second issue omits the optional metadata. The live catalog checks board and label reads, both card routes, native JSON, Jira and OpenProject exports. The Microsoft Lists case adds a site URL and list ID to `mslistsapi.json` to exercise linked imports.
+
+The fixtures follow [the Wekan v13.65 import registry](https://github.com/wekan/wekan/blob/v13.65/models/lib/importSources.js) and [the tagged Sandstorm layouts](https://github.com/wekan/wekan/blob/v13.65/tests/sandstormGrain.test.cjs).

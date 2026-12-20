@@ -1,6 +1,6 @@
 # Administrator commands
 
-The `admin` family covers every administrator REST operation in Wekan v13.28.
+The `admin` family covers every administrator REST operation in Wekan v13.65.
 All operations require a site administrator and use the selected profile's stored
 credentials. Global settings and attachment-storage commands are described in
 [administrator settings](admin-settings.md).

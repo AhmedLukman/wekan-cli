@@ -34,6 +34,9 @@ pub enum MemberCommand {
 
 #[derive(Debug, Args)]
 pub struct ListArgs {
+    /// Include account names and effective roles instead of raw membership flags.
+    #[arg(long)]
+    directory: bool,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     board_id: String,
@@ -152,6 +155,25 @@ pub(super) async fn dispatch(
     let token = context.record().token();
     match command {
         MemberCommand::List(args) => {
+            if args.directory {
+                let members = client
+                    .board_member_directory(&args.board_id, token)
+                    .await
+                    .map_err(|error| {
+                        map_client_error_with_not_found(
+                            error,
+                            &redactor,
+                            "board member directory",
+                            "the requested Wekan board was not found",
+                        )
+                    })?;
+                return Ok(CommandSuccess::BoardDirectory(
+                    crate::command_result::BoardDirectory {
+                        board_id: args.board_id,
+                        members: members.into_iter().map(Into::into).collect(),
+                    },
+                ));
+            }
             let board = client.board(&args.board_id, token).await.map_err(|error| {
                 map_client_error_with_not_found(
                     error,

@@ -419,11 +419,11 @@ async fn upload_preserves_binary_and_explicit_names_and_reports_acknowledgement(
 }
 
 #[tokio::test]
-async fn scoped_listing_exposes_board_scope_without_filtering() {
+async fn scoped_listing_reports_the_card_scope() {
     let server = MockServer::start().await;
     let store = Store::new(&server);
     Mock::given(method("GET")).and(path("/api/attachment/list/b/s/l/c"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"success":true,"count":1,"attachments":[{"attachmentId":"other","fileName":"another","fileSize":0,"fileType":"text/plain","storageBackend":"fs","boardId":"b","cardId":"other-card"}]}))).mount(&server).await;
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"success":true,"count":1,"attachments":[{"attachmentId":"other","fileName":"another","fileSize":0,"fileType":"text/plain","storageBackend":"fs","boardId":"b","cardId":"c"}]}))).mount(&server).await;
     let result = run(
         &server,
         &store,
@@ -445,9 +445,9 @@ async fn scoped_listing_exposes_board_scope_without_filtering() {
     let output: Value =
         serde_json::from_str(&crate::output::render_success(OutputFormat::Json, &result)).unwrap();
     assert_eq!(output["data"]["requested_scope"], "card");
-    assert_eq!(output["data"]["effective_scope"], "board");
-    assert_eq!(output["data"]["attachments"][0]["card_id"], "other-card");
-    assert!(crate::output::render_success(OutputFormat::Human, &result).contains("ignores"));
+    assert_eq!(output["data"]["effective_scope"], "card");
+    assert_eq!(output["data"]["attachments"][0]["card_id"], "c");
+    assert!(crate::output::render_success(OutputFormat::Human, &result).contains("1 attachment"));
 }
 
 #[tokio::test]

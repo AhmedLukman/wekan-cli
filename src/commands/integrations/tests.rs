@@ -116,7 +116,7 @@ fn document() -> Value {
 #[tokio::test]
 async fn all_commands_map_outputs_and_send_one_native_request() {
     let server = MockServer::start().await;
-    let detail = json!({"notification_delivery":null,"mattermost_direct_messages":null,"bot":null,"integration_id":"i", "enabled":true, "title":null, "integration_type":"outgoing-webhooks", "activities":["all"], "url":"https://8.8.8.8/hook", "board_id":"b", "user_id":"u", "created_at":"2026-10-14T00:00:00.000Z", "modified_at":"2026-10-14T00:00:00.000Z"});
+    let detail = json!({"changed_fields":null,"notification_delivery":null,"mattermost_direct_messages":null,"bot":null,"integration_id":"i", "enabled":true, "title":null, "integration_type":"outgoing-webhooks", "activities":["all"], "url":"https://8.8.8.8/hook", "board_id":"b", "user_id":"u", "created_at":"2026-10-14T00:00:00.000Z", "modified_at":"2026-10-14T00:00:00.000Z"});
     for (args, verb, url, body, response, expected) in [
         (
             vec!["list"],
@@ -239,6 +239,11 @@ async fn token_input_preserves_bytes_and_empty_updates_and_clear_forms_are_expli
             "token",
             json!({"token":"token"}),
         ),
+        (
+            vec!["update", "i", "--signing-secret-stdin"],
+            " secret \n\r\n",
+            json!({"signingSecret":" secret \n"}),
+        ),
     ] {
         server.reset().await;
         Mock::given(method("PUT"))
@@ -259,17 +264,26 @@ async fn token_input_preserves_bytes_and_empty_updates_and_clear_forms_are_expli
         server.verify().await;
     }
     server.reset().await;
-    for input in ["", "\n", "\r\n"] {
+    for (flag, input, name) in [
+        ("--token-stdin", "", "token"),
+        ("--token-stdin", "\n", "token"),
+        ("--token-stdin", "\r\n", "token"),
+        ("--signing-secret-stdin", "\r\n", "signing secret"),
+    ] {
         let error = run(
             &server,
             &Store::new(&server),
-            &["update", "i", "--token-stdin"],
+            &["update", "i", flag],
             &Secrets(input),
             &FakeConfirmationProvider::declining(),
         )
         .await
         .unwrap_err();
         assert_eq!(error.code(), ErrorCode::InvalidInput);
+        assert_eq!(
+            error.message(),
+            format!("{name} stdin must not be empty; no request was sent")
+        );
     }
     assert!(server.received_requests().await.unwrap().is_empty());
 }

@@ -1,0 +1,20 @@
+{
+  "board": {
+    "name": "Catalog board",
+    "groups": [
+      {
+        "title": "Todo",
+        "id": "todo"
+      }
+    ]
+  },
+  "items": [
+    {
+      "group": {
+        "id": "todo"
+      },
+      "id": "101",
+      "name": "Catalog card"
+    }
+  ]
+}

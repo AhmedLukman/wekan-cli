@@ -1,13 +1,13 @@
-//! Shared stored metadata returned by native v13.28 resource reads.
+//! Shared stored metadata returned by native v13.65 resource reads.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
-fn required_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn required_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
     Option::deserialize(d)
 }
-/// Wekan v13.28: models/lib/scrum.js.
+/// Wekan v13.65: models/lib/scrum.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -45,7 +45,7 @@ fn standup_minutes<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Err
     }
     Ok(Some(minutes))
 }
-/// Wekan v13.28: models/lib/scrum.js.
+/// Wekan v13.65: models/lib/scrum.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -69,7 +69,7 @@ pub struct ScrumVisibility {
     pub swimlane_release: Option<bool>,
     pub swimlane_purpose: Option<bool>,
 }
-/// Wekan v13.28: models/lib/scrum.js.
+/// Wekan v13.65: models/lib/scrum.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -84,7 +84,7 @@ pub struct ScrumCard {
     pub issue_type: Option<String>,
     pub acceptance_criteria: Option<String>,
 }
-/// Wekan v13.28: models/lib/scrum.js.
+/// Wekan v13.65: models/lib/scrum.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -93,7 +93,7 @@ pub struct ScrumCard {
 pub struct ScrumList {
     pub category: Option<String>,
 }
-/// Wekan v13.28: models/lib/scrum.js.
+/// Wekan v13.65: models/lib/scrum.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -104,7 +104,7 @@ pub struct ScrumSwimlane {
     pub release_id: Option<String>,
     pub purpose: Option<String>,
 }
-/// Wekan v13.28: models/lib/scrumTransfer.js.
+/// Wekan v13.65: models/lib/scrumTransfer.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -115,7 +115,7 @@ pub struct ScrumImportLoss {
     pub source_id: String,
     pub reason: String,
 }
-/// Wekan v13.28: models/boards.js.
+/// Wekan v13.65: models/boards.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -126,7 +126,7 @@ pub struct BoardAnnouncement {
     pub body: Option<String>,
     pub updated_at: Option<String>,
 }
-/// Wekan v13.28: models/boards.js.
+/// Wekan v13.65: models/boards.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -140,7 +140,7 @@ pub struct BoardWipGroup {
     pub limit: Number,
     pub enabled: bool,
 }
-/// Wekan v13.28: models/lib/columnSets.js.
+/// Wekan v13.65: models/lib/columnSets.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -152,7 +152,7 @@ pub struct BoardColumnSet {
     pub name: String,
     pub columns: Vec<BoardColumn>,
 }
-/// Wekan v13.28: models/lib/columnSets.js.
+/// Wekan v13.65: models/lib/columnSets.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -164,7 +164,7 @@ pub struct BoardColumn {
     pub title: String,
     pub color: String,
 }
-/// Wekan v13.28: models/lib/emailToCard.js.
+/// Wekan v13.65: models/lib/emailToCard.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -176,7 +176,7 @@ pub struct EmailParts {
     pub attachments: Option<bool>,
     pub sender_line: Option<bool>,
 }
-/// Wekan v13.28: models/lib/emailToCard.js.
+/// Wekan v13.65: models/lib/emailToCard.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -188,7 +188,7 @@ pub struct BoardEmailToCard {
     pub swimlane_id: Option<String>,
     pub parts: Option<EmailParts>,
 }
-/// Wekan v13.28: models/lib/emailToCard.js.
+/// Wekan v13.65: models/lib/emailToCard.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -198,7 +198,7 @@ pub struct MemberEmailToCard {
     pub enabled: Option<bool>,
     pub parts: Option<EmailParts>,
 }
-/// Wekan v13.28: models/lib/notificationDelivery.js.
+/// Wekan v13.65: models/lib/notificationDelivery.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -209,7 +209,7 @@ pub struct NotificationDelivery {
     pub tray: Option<NotificationChannel>,
     pub webhook: Option<WebhookDelivery>,
 }
-/// Wekan v13.28: models/lib/notificationDelivery.js.
+/// Wekan v13.65: models/lib/notificationDelivery.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -219,7 +219,7 @@ pub struct MemberNotificationDelivery {
     pub email: Option<NotificationChannel>,
     pub tray: Option<NotificationChannel>,
 }
-/// Wekan v13.28: models/lib/notificationDelivery.js.
+/// Wekan v13.65: models/lib/notificationDelivery.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -236,7 +236,7 @@ pub struct NotificationChannel {
     pub quiet_end: Option<String>,
     pub timezone: Option<String>,
 }
-/// Wekan v13.28: models/lib/notificationDelivery.js.
+/// Wekan v13.65: models/lib/notificationDelivery.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -253,7 +253,7 @@ pub struct WebhookDelivery {
     pub quiet_end: Option<String>,
     pub timezone: Option<String>,
 }
-/// Wekan v13.28: models/lib/chatView.js.
+/// Wekan v13.65: models/lib/chatView.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -266,7 +266,7 @@ pub struct ChatViewLayout {
     pub card_collapsed: bool,
     pub chat_collapsed: bool,
 }
-/// Wekan v13.28: server/models/dependencies.js.
+/// Wekan v13.65: server/models/dependencies.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -280,7 +280,7 @@ pub struct PersonalDependency {
     pub color: Option<String>,
     pub icon: Option<String>,
 }
-/// Wekan v13.28: models/cards.js.
+/// Wekan v13.65: models/cards.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -292,7 +292,7 @@ pub struct CardCustomFieldLink {
     pub user_id: String,
     pub created_at: Option<String>,
 }
-/// Wekan v13.28: server/emailToCard.js, server/emailView.js.
+/// Wekan v13.65: server/emailToCard.js, server/emailView.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -311,7 +311,7 @@ pub struct CardEmail {
     pub thread_ids: Vec<String>,
     pub at: String,
 }
-/// Wekan v13.28: server/emailToCard.js.
+/// Wekan v13.65: server/emailToCard.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -321,7 +321,7 @@ pub struct EmailSender {
     pub name: String,
     pub address: String,
 }
-/// Wekan v13.28: models/lib/cardDrawing.js, server/methods/whiteboard.js.
+/// Wekan v13.65: models/lib/cardDrawing.js, server/methods/whiteboard.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -336,7 +336,7 @@ pub struct CardDrawing {
     pub png_attachment_id: Option<String>,
     pub updated_at: Option<String>,
 }
-/// Wekan v13.28: models/lib/cardDrawing.js.
+/// Wekan v13.65: models/lib/cardDrawing.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -352,7 +352,7 @@ pub struct DrawingStroke {
     pub width: Number,
     pub points: Vec<[Number; 2]>,
 }
-/// Wekan v13.28: models/lib/listPermissions.js.
+/// Wekan v13.65: models/lib/listPermissions.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
@@ -362,13 +362,28 @@ pub struct ListRoleException {
     pub write: Option<bool>,
     pub comment: Option<bool>,
 }
-/// Wekan v13.28: models/lists.js.
+/// Wekan v13.65: models/lists.js.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     deny_unknown_fields,
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct ListSyncSource {
+    pub status_id: Option<String>,
+    pub filter_id: Option<String>,
+    pub open_project_time_activity_id: Option<u64>,
+    pub open_project_time_since: Option<String>,
+    pub jira_service_public_comments_since: Option<String>,
+    pub planka_label_write_back_since: Option<String>,
+    pub ms_todo_label_write_back_since: Option<String>,
+    pub jira_label_write_back_since: Option<String>,
+    pub trello_state_since: Option<String>,
+    pub mstodo_state_since: Option<String>,
+    pub google_task_order_write_back_since: Option<String>,
+    pub google_task_parent_write_back_since: Option<String>,
+    pub google_tasks_state_since: Option<String>,
+    pub todoist_state_since: Option<String>,
+    pub notion_body_after: Option<String>,
     pub r#type: Option<String>,
     pub url: Option<String>,
     pub project_key: Option<String>,
@@ -386,25 +401,7 @@ pub struct ListSyncSource {
     pub last_synced_at: Option<String>,
     pub last_sync_error: Option<String>,
 }
-/// Wekan v13.28: models/cards.js.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    deny_unknown_fields,
-    rename_all(deserialize = "camelCase", serialize = "snake_case")
-)]
-pub struct CardSyncLastSource {
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub estimate: Option<Number>,
-    pub original_estimate: Option<Number>,
-    pub remaining_estimate: Option<Number>,
-    pub original_estimate_mapping: Option<String>,
-    pub remaining_estimate_mapping: Option<String>,
-    pub estimate_mapping: Option<String>,
-    pub spent_time: Option<Number>,
-    pub sprint: Option<String>,
-    pub releases: Option<Vec<String>>,
-}
+pub use super::cards::sync::*;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
@@ -576,4 +573,83 @@ pub enum PaymentMethod {
         label: String,
         details: String,
     },
+}
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JiraProjectCategory {
+    pub id: Option<String>,
+    pub name: String,
+    pub description: Option<String>,
+}
+
+/// Wekan v13.65 models/lib/jiraIssueHistory.js stores the author's display name.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JiraIssueHistoryEntry {
+    pub id: String,
+    #[serde(default, deserialize_with = "history_created")]
+    pub created: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub author: Option<String>,
+    #[serde(deserialize_with = "super::decoding::objects")]
+    pub changes: Vec<JiraIssueChange>,
+}
+
+fn history_created<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(d)?;
+    super::datetime::validate_response_date(&value)
+        .map_err(|()| serde::de::Error::custom("invalid Jira history date"))?;
+    Ok(Some(value))
+}
+
+/// A change can explicitly clear either the value or its display string.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields, rename_all(deserialize = "camelCase"))]
+pub struct JiraIssueChange {
+    pub field: String,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub field_id: Option<String>,
+    #[serde(
+        rename(deserialize = "fieldtype"),
+        default,
+        deserialize_with = "super::decoding::optional_non_null"
+    )]
+    pub field_type: Option<String>,
+    pub from: Option<String>,
+    pub from_string: Option<String>,
+    pub to: Option<String>,
+    pub to_string: Option<String>,
+}
+
+/// Wekan v13.65 models/lib/jiraRemoteLinks.js stores the relationship next to the URL.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JiraRemoteLink {
+    pub url: String,
+    pub title: String,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub summary: Option<String>,
+    #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
+    pub relationship: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenProjectJournal {
+    pub id: Option<String>,
+    pub author: Option<String>,
+    pub comment: Option<String>,
+    pub details: Vec<String>,
+}
+
+/// Wekan v13.65 server/lib/listSyncWriteBack.js stores this before sending.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    deny_unknown_fields,
+    rename_all(deserialize = "camelCase", serialize = "snake_case")
+)]
+pub struct PlankaCommentSentBaseline {
+    pub source_key: String,
+    pub card_id: String,
+    pub text: String,
 }

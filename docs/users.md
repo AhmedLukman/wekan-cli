@@ -15,7 +15,7 @@ tray delivery or quiet hours. It is null when Wekan omits `showAt` for immediate
 delivery without quiet hours. An explicit upstream null or a nonnumeric `showAt`
 is a protocol error.
 
-The `wekan user` family covers the complete Wekan v13.28 `/api/user`,
+The `wekan user` family covers the complete Wekan v13.65 `/api/user`,
 `/api/users`, and API token REST slice: ten operations across seven paths. Every command
 requires an existing profile and a stored credential whose expiry is still in the future.
 
@@ -101,8 +101,8 @@ ID to the first entry with the target's user ID. That entry keeps its role and
 active status. You can lose access if it is inactive. A previous transfer can
 leave the target with multiple entries. If an inactive ordinary entry comes
 first, the target keeps their later active administrator entry even when Wekan
-lists the board in the result. Targeting yourself can also
-deactivate your membership when the board has another active administrator.
+lists the board in the result. A self-targeted request leaves your membership
+unchanged, including on a board with another active administrator.
 
 `disable-login` sends `disableLogin`, sets the target's `loginDisabled` field,
 and clears their existing Wekan sessions. Self-targeting is sent after
@@ -231,3 +231,10 @@ Creation returns the created user ID; deletion returns `deleted: true` after
 the native endpoint confirms a matched user. Deleting a missing user returns
 HTTP 404. Token creation returns the issued secret. Single-token deletion
 acknowledges the supplied hash. Login disabling blocks REST sign-in.
+
+### Legal pages and inactive accounts
+
+User details include `legal_acceptances` when Wekan has recorded agreement to
+the terms or privacy notice. Each accepted page has a `version` and an `at`
+timestamp. `login_disabled_at` records when the inactivity policy disabled
+login. These fields are excluded from `auth status`.

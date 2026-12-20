@@ -1,7 +1,7 @@
 # Command behavior and inventory
 
 This reference summarizes the current `wekan` command interface verified
-against Wekan v13.28. The family documentation records command syntax,
+against Wekan v13.65. The family documentation records command syntax,
 response fields, and native server limitations. Typed commands reject unmapped
 upstream object fields with `protocol_error`.
 
@@ -41,10 +41,10 @@ failed request.
 | `attachment upload` | Returns the stored attachment ID, file name and size. Deferred storage validation is separate from this receipt. |
 | `attachment upload-background --transport raw` | The known helper failure returns `server_error` with native HTTP 401 after storing the upload. It does not establish credential rejection or a changed background. |
 | Board/card/list/swimlane copy | Copy completed, including native attachment copying. |
-| Cross-board list move | Returns the source list ID after transferring its cards. The source list remains and Wekan ignores the requested position. |
+| Cross-board list move | Returns the source list ID after transferring its cards. The source list remains and Wekan positions the destination list. |
 | List/swimlane/custom-field/dropdown-item/integration deletion | A missing resource returns HTTP 404. List deletion is soft and swimlane deletion is hard. |
 | Card/custom-field/dropdown-item/integration update; dropdown-item creation | Results identify the requested fields or option. Missing targets return HTTP 404. |
-| Dependency update/delete | A missing edge returns HTTP 404. Invalid updates to existing dependency lines can return HTTP 500. |
+| Dependency update/delete | A missing edge returns HTTP 404. Empty or invalid updates return HTTP 400. |
 | Board member add/remove | Adding an active member can preserve their existing role. Removing the last administrator returns HTTP 409 and preserves the membership. An absent or inactive member returns HTTP 404. |
 
 `protocol_error` uses exit 4 for protocol/response validation failures and
@@ -60,10 +60,10 @@ successful or safe-to-retry outcome.
 
 ## Complete command inventory
 
-All 168 leaf commands across 19 families appear below. A command can select several
+All 174 leaf commands across 19 families appear below. A command can select several
 native endpoints or output shapes through its arguments. The
-[API coverage table](api-coverage.md) records all 169 corrected native operations
-(168 implemented and the Amazon SES endpoint intentionally excluded), with
+[API coverage table](api-coverage.md) records all 178 corrected native operations
+(177 implemented and the Amazon SES endpoint intentionally excluded), with
 complete options, requirements, conflicts, and endpoint selectors. The six
 local profile commands, two local guidance commands, the self-update command, and the raw API escape
 hatch are included below too.
@@ -77,6 +77,7 @@ shape and verified native limitations.
 | `wekan admin attachment-settings get` | [Contract](admin-settings.md) |
 | `wekan admin attachment-settings update` | [Contract](admin-settings.md) |
 | `wekan admin domain list` | [Contract](admin.md) |
+| `wekan admin export` | [Contract](exports.md) |
 | `wekan admin oauth-provider get` | [Contract](admin.md) |
 | `wekan admin oauth-provider update` | [Contract](admin.md) |
 | `wekan admin org features update` | [Contract](admin.md) |
@@ -130,6 +131,7 @@ shape and verified native limitations.
 | `wekan board import-trello` | [Contract](imports.md) |
 | `wekan board import-zip` | [Contract](imports.md) |
 | `wekan board label add` | [Contract](bulk-cards-and-labels.md) |
+| `wekan board label delete` | [Contract](bulk-cards-and-labels.md) |
 | `wekan board label list` | [Contract](bulk-cards-and-labels.md) |
 | `wekan board list` | [Contract](boards.md) |
 | `wekan board member add` | [Contract](memberships.md) |
@@ -147,13 +149,16 @@ shape and verified native limitations.
 | `wekan card bulk create` | [Contract](bulk-cards-and-labels.md) |
 | `wekan card bulk delete` | [Contract](bulk-cards-and-labels.md) |
 | `wekan card bulk labels` | [Contract](bulk-cards-and-labels.md) |
+| `wekan card bulk update` | [Contract](bulk-cards-and-labels.md) |
 | `wekan card copy` | [Contract](copy-and-move.md) |
 | `wekan card count` | [Contract](cards.md) |
 | `wekan card create` | [Contract](cards.md) |
 | `wekan card delete` | [Contract](cards.md) |
+| `wekan card effort` | [Contract](cards.md) |
 | `wekan card export` | [Contract](exports.md) |
 | `wekan card find-by-custom-field` | [Contract](cards.md) |
 | `wekan card get` | [Contract](cards.md) |
+| `wekan card history` | [Contract](cards.md) |
 | `wekan card import-ics` | [Contract](imports.md) |
 | `wekan card label list` | [Contract](bulk-cards-and-labels.md) |
 | `wekan card list` | [Contract](cards.md) |
@@ -236,6 +241,7 @@ shape and verified native limitations.
 | `wekan user delete` | [Contract](users.md) |
 | `wekan user disable-login` | [Contract](users.md) |
 | `wekan user enable-login` | [Contract](users.md) |
+| `wekan user export` | [Contract](exports.md) |
 | `wekan user get` | [Contract](users.md) |
 | `wekan user list` | [Contract](users.md) |
 | `wekan user take-ownership` | [Contract](users.md) |

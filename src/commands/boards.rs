@@ -135,7 +135,7 @@ pub(crate) async fn dispatch(
         }
         BoardCommand::Copy(args) => copy::execute(args, client_factory, credential_store).await,
         BoardCommand::Label(args) => {
-            labels::dispatch(args.command, client_factory, credential_store).await
+            labels::dispatch(args.command, client_factory, credential_store, confirmation).await
         }
         BoardCommand::Member(args) => {
             members::dispatch(args.command, client_factory, credential_store).await

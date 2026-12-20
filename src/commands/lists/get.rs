@@ -49,6 +49,9 @@ pub(super) async fn execute(
 
 fn list_detail(list: ListDocument) -> ListDetail {
     ListDetail {
+        revision: list.revision,
+        entry_requirements: list.entry_requirements,
+        import_sync_status: list.import_sync_status.map(Into::into),
         policy: list.policy,
         split: list.split,
         scrum: list.scrum,

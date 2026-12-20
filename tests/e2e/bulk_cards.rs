@@ -5,12 +5,9 @@ use serde_json::{Value, json};
 type LiveApp = App<CapturingStore, FixedPassword, FileProfileStore>;
 
 async fn run(app: &LiveApp, server: &str, args: &[&str]) -> Result<Value, AppError> {
-    let cli = Cli::try_parse_from(
-        ["wekan", "--server", server, "--output", "json"]
-            .into_iter()
-            .chain(args.iter().copied()),
-    )
-    .unwrap();
+    let mut argv = vec!["wekan", "--server", server, "--output", "json"];
+    argv.extend_from_slice(args);
+    let cli = crate::support::live::parse(app.credential_store(), server, &argv).await;
     let result = app.execute(cli.command).await?;
     Ok(
         serde_json::from_str::<Value>(&wekan_cli::output::render_success(
@@ -67,6 +64,106 @@ async fn create(app: &LiveApp, server: &str, b: &str, l: &str, s: &str, cards: V
     )
     .await
     .unwrap()
+}
+
+async fn verify_large_update_receipt(app: &LiveApp, server: &str, b: &str, l: &str, s: &str) {
+    let destination = run(
+        app,
+        server,
+        &["list", "create", "--board", b, "--title", "Restricted"],
+    )
+    .await
+    .unwrap();
+    let target = destination["list_id"].as_str().unwrap();
+    let field = run(
+        app,
+        server,
+        &[
+            "custom-field",
+            "create",
+            "--board",
+            b,
+            "--name",
+            "Required",
+            "--type",
+            "text",
+        ],
+    )
+    .await
+    .unwrap();
+    // Use the model's maximum of 100 requirements. Each rejected move repeats
+    // the field names, so the mixed result exceeds the default 1 MiB limit.
+    let stored = fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const w = db.getSiblingDB('wekan');
+        const template = w.customFields.findOne({_id:p.field});
+        const fields = Array.from({length:100}, (_,i) => ({
+            ...template, _id:'requiredField'+i, name:'Field '+i+' '+'x'.repeat(80)
+        }));
+        w.customFields.insertMany(fields);
+        const entryRequirements = fields.map(f => 'custom:'+f._id);
+        const write = w.lists.updateOne({_id:p.target}, {$set:{entryRequirements}});
+        print(JSON.stringify(write.matchedCount));
+    "#,
+        &json!({"field":field["custom_field_id"],"target":target}),
+    );
+    assert_eq!(stored, 1);
+    let created = create(
+        app,
+        server,
+        b,
+        l,
+        s,
+        json!(vec![json!({"title":"Original"}); 97]),
+    )
+    .await;
+    let mut edits = Vec::new();
+    for item in created["results"].as_array().unwrap() {
+        let id = item["card_id"].as_str().unwrap();
+        let card = run(app, server, &["card", "get", id]).await.unwrap();
+        let fields = if edits.is_empty() {
+            json!({"title":"Saved"})
+        } else {
+            json!({"listId":target})
+        };
+        edits.push(json!({"cardId":id,"revision":card["revision"],"fields":fields}));
+    }
+    let error = run(
+        app,
+        server,
+        &[
+            "card",
+            "bulk",
+            "update",
+            "--board",
+            b,
+            "--cards",
+            &serde_json::to_string(&edits).unwrap(),
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::BatchIncomplete);
+    let Some(wekan_cli::command_result::CardBatchResult::CardBulkUpdate(batch)) =
+        &error.details().batch_result
+    else {
+        panic!("missing update outcomes")
+    };
+    assert_eq!(batch.results.len(), 97);
+    assert!(batch.results[0].updated);
+    for item in &batch.results[1..] {
+        assert_eq!(item.status, 422);
+        assert_eq!(item.missing_fields.as_ref().unwrap().len(), 100);
+    }
+    for (index, title) in [(0, "Saved"), (96, "Original")] {
+        let card = run(app, server, &["card", "get", &batch.results[index].card_id])
+            .await
+            .unwrap();
+        assert_eq!(card["title"], title);
+        assert_eq!(card["list_id"], l);
+    }
 }
 
 async fn verify_nullable_labels(
@@ -301,11 +398,34 @@ fn verify_process_results(
         assert!(created.stderr.is_empty());
         let data: Value = serde_json::from_slice(&created.stdout).unwrap();
         let id = data["data"]["results"][0]["card_id"].as_str().unwrap();
+        let current = process(
+            config.path(),
+            &["--output", "json", "card", "get", id],
+            None,
+        );
+        assert!(
+            current.status.success(),
+            "{}",
+            String::from_utf8_lossy(&current.stderr)
+        );
+        let snapshot: Value = serde_json::from_slice(&current.stdout).unwrap();
+        let revision = snapshot["data"]["revision"].as_str().unwrap();
         let set = process(
             config.path(),
             &[
-                "--output", "json", "card", "update", id, "--board", b, "--list", l, "--labels",
+                "--output",
+                "json",
+                "card",
+                "update",
+                id,
+                "--board",
+                b,
+                "--list",
+                l,
+                "--labels",
                 "[null]",
+                "--revision",
+                revision,
             ],
             None,
         );
@@ -497,8 +617,8 @@ async fn verify_bulk_delete_soft_deletes_attachments(
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_BULK_CARD_E2E_URL"]
-async fn complete_bulk_card_and_label_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_BULK_CARD_E2E_URL"]
+async fn complete_bulk_card_and_label_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_BULK_CARD_E2E_URL")
         .expect("set WEKAN_BULK_CARD_E2E_URL to an isolated stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
@@ -641,6 +761,7 @@ async fn complete_bulk_card_and_label_lifecycle_matches_wekan_v13_28() {
                     "name": "Bulk red",
                     "color": "red",
                     "due_at": null,
+                    "jira_component": null,
                     "shared_label_id": null
                 }))
     );
@@ -964,13 +1085,9 @@ async fn complete_bulk_card_and_label_lifecycle_matches_wekan_v13_28() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.details().http_status, Some(500));
-    assert!(
-        serde_json::to_value(error.details())
-            .unwrap()
-            .get("outcome_unknown")
-            .is_none()
-    );
+    assert_eq!(error.details().http_status, Some(200));
+    assert_eq!(error.code(), ErrorCode::BatchIncomplete);
+    assert!(error.details().batch_result.is_some());
     let after = run(
         &app,
         &server,
@@ -1090,6 +1207,7 @@ async fn complete_bulk_card_and_label_lifecycle_matches_wekan_v13_28() {
         &s,
         red_id,
     );
+    verify_large_update_receipt(&app, &server, &b, &l, &s).await;
     for target in [&b, &foreign_b] {
         run(&app, &server, &["board", "delete", target, "--yes"])
             .await

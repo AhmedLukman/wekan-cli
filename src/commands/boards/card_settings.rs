@@ -86,6 +86,9 @@ pub struct Target {
     "allows_attachments",
     "allows_checklists",
     "allows_comments",
+    "allows_minicard_menu",
+    "show_card_avatar_full_names",
+    "show_minicard_avatar_full_names",
     "allows_description_title",
     "allows_description_text",
     "allows_activities",
@@ -249,6 +252,15 @@ pub struct UpdateArgs {
     /// Show comments.
     #[arg(long, help_heading = "Display controls")]
     allows_comments: Option<bool>,
+    /// Enable the minicard menu.
+    #[arg(long, help_heading = "Display controls")]
+    allows_minicard_menu: Option<bool>,
+    /// Show full names beside card avatars.
+    #[arg(long, help_heading = "Display controls")]
+    show_card_avatar_full_names: Option<bool>,
+    /// Show full names beside minicard avatars.
+    #[arg(long, help_heading = "Display controls")]
+    show_minicard_avatar_full_names: Option<bool>,
     /// Show description titles.
     #[arg(long, help_heading = "Display controls")]
     allows_description_title: Option<bool>,
@@ -737,6 +749,15 @@ pub(super) async fn dispatch(
             if args.allows_comments.is_some() {
                 submitted_fields.push(Field::AllowsComments);
             }
+            if args.allows_minicard_menu.is_some() {
+                submitted_fields.push(Field::AllowsMinicardMenu);
+            }
+            if args.show_card_avatar_full_names.is_some() {
+                submitted_fields.push(Field::ShowCardAvatarFullNames);
+            }
+            if args.show_minicard_avatar_full_names.is_some() {
+                submitted_fields.push(Field::ShowMinicardAvatarFullNames);
+            }
             if args.allows_description_title.is_some() {
                 submitted_fields.push(Field::AllowsDescriptionTitle);
             }
@@ -1031,6 +1052,9 @@ pub(super) async fn dispatch(
                 allows_attachments: args.allows_attachments,
                 allows_checklists: args.allows_checklists,
                 allows_comments: args.allows_comments,
+                allows_minicard_menu: args.allows_minicard_menu,
+                show_card_avatar_full_names: args.show_card_avatar_full_names,
+                show_minicard_avatar_full_names: args.show_minicard_avatar_full_names,
                 allows_description_title: args.allows_description_title,
                 allows_description_text: args.allows_description_text,
                 allows_activities: args.allows_activities,

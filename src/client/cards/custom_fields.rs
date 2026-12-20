@@ -36,6 +36,7 @@ pub(crate) fn validate_custom_field_query_value(value: &str) -> Result<(), &'sta
 }
 
 impl WekanClient {
+    #[allow(clippy::too_many_arguments)]
     pub async fn set_card_custom_field(
         &self,
         board: &str,
@@ -43,6 +44,7 @@ impl WekanClient {
         card: &str,
         field: &str,
         request: &SetCardCustomFieldRequest,
+        revision: &crate::client::Revision,
         token: &SecretString,
     ) -> Result<SetCardCustomFieldResponse, ClientError> {
         for id in [board, list, card, field] {
@@ -57,6 +59,7 @@ impl WekanClient {
             .execute_success_request(
                 self.http
                     .post(endpoint)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(request),
@@ -79,7 +82,7 @@ impl WekanClient {
         field: &str,
         value: &str,
         token: &SecretString,
-    ) -> Result<Vec<CardDocument>, ClientError> {
+    ) -> Result<Vec<CardDocument<super::StoredAssigneeEffort>>, ClientError> {
         for id in [board, field] {
             validate_custom_field_identifier(id).map_err(custom_field_input_error)?;
         }
@@ -103,7 +106,8 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let cards: Vec<CardDocument> = decode_success(&body, "custom-field card collection", true)?;
+        let cards: Vec<CardDocument<super::StoredAssigneeEffort>> =
+            decode_success(&body, "custom-field card collection", true)?;
         cards.into_iter().map(validate_card_document).collect()
     }
 }

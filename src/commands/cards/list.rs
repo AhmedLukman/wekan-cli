@@ -2,21 +2,27 @@ use clap::{ArgGroup, Args};
 
 use crate::{
     client::WekanClientFactory,
-    command_result::{CardCollectionSuccess, CardSummary, CommandSuccess},
-    commands::{authenticated::AuthenticatedContext, client_error::map_client_error},
+    command_result::{
+        BoardCardCollectionSuccess, CardCollectionSuccess, CardSummary, CommandSuccess,
+        SwimlaneCardCollectionSuccess, SwimlaneCardSummary,
+    },
+    commands::{
+        authenticated::AuthenticatedContext, client_error::map_client_error, transfer::identifier,
+    },
     credentials::CredentialStore,
     error::AppError,
     redaction::Redactor,
 };
 
-use crate::commands::transfer::identifier;
-
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Select exactly one of --list or --swimlane.\n\nExamples:\n  wekan card list --board board-id --list list-id\n  wekan card list --board board-id --swimlane swimlane-id"
+    after_help = "Omit both selectors for board-wide cards. Use --modified-since to include removed IDs.\n\nExamples:\n  wekan card list --board board-id --list list-id\n  wekan card list --board board-id --swimlane swimlane-id"
 )]
-#[command(group(ArgGroup::new("scope").args(["list_id", "swimlane_id"]).required(true)))]
+#[command(group(ArgGroup::new("scope").args(["list_id", "swimlane_id"])))]
 pub struct ListArgs {
+    /// Board-wide changes since this ISO timestamp, including removed IDs.
+    #[arg(long, conflicts_with_all=["list_id","swimlane_id"])]
+    modified_since: Option<String>,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = identifier, help_heading = "Target")]
     pub board_id: String,
@@ -44,18 +50,24 @@ pub(super) async fn execute(
             .await
             .map_err(|e| map_client_error(e, &redactor, "swimlane card collection"))?;
         return Ok(CommandSuccess::SwimlaneCards(
-            crate::command_result::SwimlaneCardCollectionSuccess {
+            SwimlaneCardCollectionSuccess {
                 board_id: args.board_id,
                 swimlane_id,
                 cards: cards
                     .into_iter()
-                    .map(|card| crate::command_result::SwimlaneCardSummary {
+                    .map(|card| SwimlaneCardSummary {
+                        comments_count: card.comments_count,
+                        last_comment_at: card.last_comment_at,
+                        checklist_items_total: card.checklist_items_total,
+                        checklist_items_finished: card.checklist_items_finished,
+                        attachments_count: card.attachments_count,
                         board_id: card.board_id,
                         modified_at: card.modified_at,
                         date_last_activity: card.date_last_activity,
                         label_ids: card.label_ids,
                         members: card.members,
                         custom_fields: card.custom_fields,
+                        assignee_effort: card.assignee_effort.map(Into::into),
                         card_id: card.card_id,
                         title: card.title,
                         description: card.description,
@@ -71,9 +83,21 @@ pub(super) async fn execute(
             },
         ));
     }
-    let list_id = args
-        .list_id
-        .expect("list or swimlane selector required by clap");
+    let Some(list_id) = args.list_id else {
+        let result = context
+            .client()
+            .board_cards(
+                &args.board_id,
+                args.modified_since.as_deref(),
+                context.record().token(),
+            )
+            .await
+            .map_err(|error| map_client_error(error, &redactor, "board cards"))?;
+        return Ok(CommandSuccess::BoardCards(BoardCardCollectionSuccess {
+            cards: result.cards.into_iter().map(Into::into).collect(),
+            removed_ids: result.removed_ids,
+        }));
+    };
     let cards = context
         .client()
         .board_list_cards(&args.board_id, &list_id, context.record().token())
@@ -85,12 +109,18 @@ pub(super) async fn execute(
         cards: cards
             .into_iter()
             .map(|card| CardSummary {
+                comments_count: card.comments_count,
+                last_comment_at: card.last_comment_at,
+                checklist_items_total: card.checklist_items_total,
+                checklist_items_finished: card.checklist_items_finished,
+                attachments_count: card.attachments_count,
                 board_id: card.board_id,
                 modified_at: card.modified_at,
                 date_last_activity: card.date_last_activity,
                 label_ids: card.label_ids,
                 members: card.members,
                 custom_fields: card.custom_fields,
+                assignee_effort: card.assignee_effort.map(Into::into),
                 card_id: card.card_id,
                 title: card.title,
                 description: card.description,

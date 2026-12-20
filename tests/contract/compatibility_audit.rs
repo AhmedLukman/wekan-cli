@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use wekan_cli::client::{CardDocument, ListDocument};
 
 #[test]
-fn v13_28_projection_and_nested_metadata_reject_unmapped_or_mistyped_fields() {
+fn v13_65_projection_and_nested_metadata_reject_unmapped_or_mistyped_fields() {
     use wekan_cli::client::{
         cards::CardListCustomField,
         metadata::{CardFlow, ShopPaymentMethod},
@@ -43,7 +43,7 @@ fn v13_28_projection_and_nested_metadata_reject_unmapped_or_mistyped_fields() {
 #[test]
 fn watchers_preserve_absence_and_empty_arrays_without_weakening_strict_decoding() {
     let list = json!({
-        "_id":"list-1", "title":"Todo", "archived":false, "boardId":"board-1",
+        "revision":"123","_id":"list-1", "title":"Todo", "archived":false, "boardId":"board-1",
         "createdAt":"2026-10-17T00:00:00Z", "modifiedAt":"2026-10-17T00:00:00Z", "type":"list"
     });
     let card = super::responses::complete_card_response();
@@ -101,7 +101,10 @@ fn all_optional_global_settings_accept_null_and_updates_preserve_explicit_null()
             nulls[*wire] = Value::Null;
         }
     }
-    assert_eq!(nulls.as_object().unwrap().len(), 36);
+    assert_eq!(
+        nulls.as_object().unwrap().len(),
+        super::admin_fixtures::GLOBAL_FIELDS.len()
+    );
     serde_json::from_value::<GlobalSettingsDocument>(nulls.clone()).unwrap();
     let update: UpdateGlobalSettings = serde_json::from_value(nulls.clone()).unwrap();
     assert_eq!(serde_json::to_value(update).unwrap(), nulls);
@@ -161,6 +164,32 @@ fn built_in_trigger_description_round_trips_and_custom_properties_still_reject()
 fn generated_contract_preserves_verified_audit_corrections() {
     let file = std::fs::File::open(std::env::var_os("WEKAN_CORRECTED_SPEC").unwrap()).unwrap();
     let spec: Value = serde_yaml_ng::from_reader(file).unwrap();
+    fn check_references(root: &Value, value: &Value) {
+        match value {
+            Value::Object(object) => {
+                if let Some(reference) = object
+                    .get("$ref")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.strip_prefix('#'))
+                {
+                    assert!(
+                        root.pointer(reference).is_some(),
+                        "unresolved reference #{reference}"
+                    );
+                }
+                for child in object.values() {
+                    check_references(root, child);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    check_references(root, child);
+                }
+            }
+            _ => {}
+        }
+    }
+    check_references(&spec, &spec);
     let operations: Vec<_> = spec["paths"]
         .as_object()
         .unwrap()
@@ -169,6 +198,29 @@ fn generated_contract_preserves_verified_audit_corrections() {
         .filter(|operation| operation.get("operationId").is_some())
         .collect();
     let operation = |id: &str| *operations.iter().find(|o| o["operationId"] == id).unwrap();
+    assert_eq!(
+        operation("put_board_cards_bulk")["consumes"],
+        json!(["application/json"])
+    );
+    let effort = &operation("put_assignee_effort")["responses"];
+    assert!(
+        effort["404"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("not assigned")
+    );
+    assert!(
+        effort["409"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("assignment changed")
+    );
+    assert!(
+        operation("delete_board_label")["responses"]["403"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("disable")
+    );
     let body = |id: &str| {
         &operation(id)["parameters"]
             .as_array()
@@ -303,6 +355,104 @@ fn generated_contract_preserves_verified_audit_corrections() {
             .contains("zero")
     );
     let definitions = &spec["definitions"];
+    use clap::CommandFactory;
+    use std::collections::BTreeSet;
+    let cli = wekan_cli::cli::Cli::command();
+    let datasets = cli
+        .find_subcommand("admin")
+        .unwrap()
+        .find_subcommand("export")
+        .unwrap()
+        .get_arguments()
+        .find(|a| a.get_id() == "dataset")
+        .unwrap()
+        .get_possible_values()
+        .iter()
+        .map(|v| format!("{}.csv", v.get_name()))
+        .collect::<BTreeSet<_>>();
+    let names = operation("get_admin_export")["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|parameter| parameter["name"] == "file")
+        .unwrap()["enum"]
+        .as_array()
+        .unwrap();
+    assert_eq!(names.len(), 62);
+    assert_eq!(datasets.len(), 62);
+    assert_eq!(
+        datasets,
+        names
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    );
+    for (id, status) in [
+        ("get_board_cards", "400"),
+        ("get_board_comments", "400"),
+        ("post_board_card_comments", "404"),
+        ("get_personal_export", "400"),
+    ] {
+        let response = &operation(id)["responses"][status];
+        assert_eq!(
+            response["schema"]["$ref"], "#/definitions/ErrorResponse",
+            "{id}"
+        );
+        assert!(
+            response["examples"]["application/json"]["error"].is_string(),
+            "{id}"
+        );
+    }
+    for (schema, fields) in [
+        (
+            &definitions["VerifiedCardsCardSummary"],
+            &["lastCommentAt"][..],
+        ),
+        (
+            &definitions["VerifiedCardsReadsSwimlaneCardSummary"],
+            &["lastCommentAt"],
+        ),
+        (&definitions["BoardCardSummary"], &["lastCommentAt"]),
+        (
+            &definitions["VerifiedChecklistsChecklistDocument"],
+            &["startAt", "dueAt"],
+        ),
+        (
+            &definitions["VerifiedChecklistsChecklistItemSummary"],
+            &["dueAt"],
+        ),
+        (
+            &definitions["VerifiedCommentsCommentSummary"],
+            &["createdAt", "modifiedAt"],
+        ),
+        (
+            &operation("get_board_comments")["responses"]["200"]["schema"]["items"],
+            &["createdAt", "modifiedAt"],
+        ),
+    ] {
+        for field in fields {
+            assert_eq!(schema["properties"][*field]["x-nullable"], true, "{field}");
+            assert!(
+                schema["required"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(field)),
+                "{field}"
+            );
+        }
+    }
+
+    let requirements = &operation("put_board_list_card")["responses"]["422"]["schema"];
+    assert_eq!(requirements["additionalProperties"], false);
+    assert_eq!(
+        requirements["properties"]["missingFields"]["items"]["$ref"],
+        "#/definitions/MissingCardField"
+    );
+    assert!(
+        definitions["ErrorResponse"]["properties"]
+            .get("missingFields")
+            .is_none()
+    );
     for id in ["exportCSV/TSV", "exportExcel", "exportExcelCard"] {
         assert!(
             operation(id)["produces"]
@@ -408,7 +558,7 @@ fn generated_contract_preserves_verified_audit_corrections() {
             .unwrap();
         assert_eq!(parameter["required"], false);
     }
-    // v12.57 no longer discloses native Match.Error internals.
+    // v13.65 no longer discloses native Match.Error internals.
     for id in ["post_deletetoken", "update_attachment_settings"] {
         assert_eq!(operation(id)["x-wekan-type-check-error"]["status"], 500);
         assert_eq!(
@@ -506,9 +656,9 @@ fn generated_contract_preserves_verified_audit_corrections() {
                 && defect["liveRegression"] == "tests/e2e/attachments.rs")
     );
 
-    // Exact v12.57 route and model fields that previously failed strict decoding.
+    // Exact v13.65 route and model fields that previously failed strict decoding.
     let settings = &definitions["VerifiedBoardsCard_settingsBoardCardSettings"];
-    assert_eq!(settings["properties"].as_object().unwrap().len(), 124);
+    assert_eq!(settings["properties"].as_object().unwrap().len(), 127);
     for field in [
         "allowsCardButtonsOnMinicard",
         "allowsDescriptionBadgeOnCard",

@@ -4,8 +4,12 @@ Wekan CLI is an agent-first, human-friendly command-line client for Wekan. It
 provides deterministic commands, stable JSON output, explicit errors, native
 credential storage, and confirmation gates for destructive operations.
 
-This checkout targets **Wekan v13.28 exactly**. Other Wekan versions are not
+This checkout targets **Wekan v13.65 exactly**. Other Wekan versions are not
 currently supported or tested.
+
+**Private attachment exports can disable ordinary member accounts on v13.65.**
+See [export authentication](docs/exports.md#authentication-and-timeouts)
+before using `attachment export` on a private board.
 
 ## Compatibility
 
@@ -140,15 +144,14 @@ The CLI includes profile and authentication management plus typed commands for
 users, boards, lists, swimlanes, cards, comments, checklists, checklist items,
 custom-field definitions, dropdown items, attachments, card dependencies,
 board integrations, automation rules, and global administrator settings. It
-implements 168 audited native REST operations in the corrected Wekan v13.28 contract,
-including dedicated card archive/restore, custom-field assignment, custom-field
-lookup, all 12 attachment transfer operations, all ten native exports, all five dependency operations, and all
-seven board/card membership mutations, all seven integration operations,
-all five board automation rule operations, bulk card creation/deletion/label changes,
-and board label addition. Native board/card/list/swimlane copies, list/swimlane
-moves, board/list card counts, swimlane card listings, and card lookup by ID
-alone are also available; see [copy and move](docs/copy-and-move.md) and
-[card reads](docs/cards.md). Nested `board member`, `card member`,
+implements all 177 [in-scope REST operations](docs/api-coverage.md) for Wekan
+v13.65. Use `card list --board BOARD_ID` for a board-wide snapshot, then
+`--modified-since` to include changes and removed IDs. See [cards](docs/cards.md)
+for history, per-assignee effort and revision checks, [bulk changes](docs/bulk-cards-and-labels.md)
+for batch edits and label management, and [exports](docs/exports.md) for board
+files, personal archives and administrator reports.
+
+Nested `board member`, `card member`,
 and `card assignee` commands support focused lists and individual changes;
 board members also support named roles and individual permission flags.
 `rule` commands manage board automation with typed JSON definitions, scheduled
@@ -157,7 +160,7 @@ and button payloads, and strict human/JSON output; see [rules](docs/rules.md).
 `user token create <USER_ID>` issues a token and prints its secret in successful
 human/JSON output. `user token delete <USER_ID> (--token-stdin | --all) [--yes]`
 requests revocation without changing local credentials. Both require site
-administration. Wekan v13.28 matches stored hashes rather than raw issued tokens
+administration. Wekan v13.65 matches stored hashes rather than raw issued tokens
 for single-token deletion. See
 [user API tokens](docs/users.md#api-tokens) for native behavior and examples.
 
@@ -168,7 +171,7 @@ input, with credential files/stdin and masked presence output. See
 
 `admin domain list`, `admin org list`, and `admin team list` report domain user
 counts and resource feature summaries. Organization/team `features update` and
-confirmed `features update-all` commands complete all 11 administrator operations.
+confirmed `features update-all` commands manage feature availability.
 See [administrator commands](docs/admin.md).
 
 `integration` commands manage board webhooks and their activity subscriptions,
@@ -176,13 +179,12 @@ including token input through stdin and typed mutation results;
 see [integrations](docs/integrations.md).
 `board card-settings get/update` exposes card display controls and aging thresholds;
 `board domain list/add/remove` exposes native sharing endpoints. Domain listing
-requires a site administrator; valid sharing writes preserve Wekan v13.28's
-`not-authorized` failure. See [board settings and sharing](docs/boards.md#card-settings-and-aging).
+requires a site administrator. Board and site administrators can add and remove
+sharing domains. See [board settings and sharing](docs/boards.md#card-settings-and-aging).
 Dependency commands support board
 and card listings, create-or-update, nullable metadata updates, and confirmed
-removal with typed output. Attachment transfers support files
-and stdin/stdout; pinned Wekan
-upload/copy/move failures and ignored list selectors remain explicitly documented.
+removal with typed output. Attachment transfers support files and stdin/stdout.
+Attachment listings respect swimlane, list and card filters.
 `board export`, `card export`, and `attachment export` deliver native artifacts
 to protected file destinations or validated raw stdout. Formats, selection controls,
 authentication, and pinned server failures are described in [exports](docs/exports.md).
@@ -230,6 +232,6 @@ as described in
 Wekan CLI is licensed under the
 [Apache License 2.0](https://github.com/AhmedLukman/wekan-cli/blob/main/LICENSE).
 
-See [v13.28 compatibility and defect reconciliation](docs/compatibility.md) for
+See [v13.65 compatibility and defect reconciliation](docs/compatibility.md) for
 the supported baseline, fixed historical defects, and remaining native failures.
 Amazon SES/SNS integration is intentionally excluded from typed CLI support.

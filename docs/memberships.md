@@ -5,7 +5,7 @@ They use the selected profile and stored credential, accept human or JSON
 output, and do not resolve names or send invitations.
 
 ```text
-wekan board member list --board <BOARD_ID>
+wekan board member list --board <BOARD_ID> [--directory]
 wekan board member add <USER_ID> --board <BOARD_ID> [--role <ROLE>] [--is-admin <BOOL>] [--is-no-comments <BOOL>] [--is-comment-only <BOOL>] [--is-worker <BOOL>] [--is-normal-assigned-only <BOOL>] [--is-comment-assigned-only <BOOL>] [--is-read-only <BOOL>] [--is-read-assigned-only <BOOL>]
 wekan board member remove <USER_ID> --board <BOARD_ID>
 wekan board member update <USER_ID> --board <BOARD_ID> [--role <ROLE>] [--is-admin <BOOL>] [--is-no-comments <BOOL>] [--is-comment-only <BOOL>] [--is-worker <BOOL>] [--is-normal-assigned-only <BOOL>] [--is-comment-assigned-only <BOOL>] [--is-read-only <BOOL>] [--is-read-assigned-only <BOOL>]
@@ -57,9 +57,12 @@ administrator returns HTTP 409. The user account and inactive membership record
 remain available. Disabled users cannot be added. Adding or removing an unknown
 user returns HTTP 404. Removing an inactive or absent membership also returns HTTP 404.
 
-Board list includes all membership records in server order, including inactive
-ones. It uses the complete strict board detail response and exposes the same
-snake-case member fields as `board get`, with absent optional flags as null.
+`board member list` includes active and inactive memberships in server order.
+By default it reads the full board and returns the same member fields as
+`board get`, with absent optional flags as null. Add `--directory` to use
+the board members endpoint. Each entry then contains `user_id`, `username`,
+`fullname`, `initials`, `is_active` and `role`. The three name fields can be null.
+
 Board mutations require board-administrator or site-administrator permission.
 
 ## Card assignments
@@ -77,7 +80,7 @@ remaining assignments. Wrong
 list/card selectors and archived cards return HTTP 404 for these mutations.
 Card assignment mutations require Wekan board write access.
 
-For a linked card, Wekan v13.28 changes the source card's assignments but
+For a linked card, Wekan v13.65 changes the source card's assignments but
 returns the link's ID and its own stored arrays copied when the link was created.
 They can remain empty or retain older assignments. Focused lists also return the
 link's stored arrays. These snapshots do not confirm the source card's saved

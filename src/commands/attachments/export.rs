@@ -10,6 +10,9 @@ use crate::{
 };
 use clap::Args;
 #[derive(Debug, Args)]
+#[command(
+    after_help = "Warning: On private boards, Wekan v13.65 can disable an ordinary member's login after a default Bearer export returns HTTP 403. See 'wekan skill show exports' for authentication details."
+)]
 pub struct ExportArgs {
     /// Attachment to export as native JSON (not the decoded file).
     #[arg(value_parser=exports::identifier)]

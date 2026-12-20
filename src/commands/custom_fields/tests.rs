@@ -389,6 +389,8 @@ async fn commands_preserve_inputs_and_report_submitted_fields_and_error_details(
         server.reset().await;
         let mut args = vec![
             "set-custom-field",
+            "--revision",
+            "123",
             "card-1",
             "--board",
             "board-1",

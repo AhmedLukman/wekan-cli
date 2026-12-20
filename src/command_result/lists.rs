@@ -1,5 +1,6 @@
 use crate::client::metadata::*;
 use serde::Serialize;
+use serde_json::Number;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ListArchiveSuccess {
@@ -7,7 +8,6 @@ pub struct ListArchiveSuccess {
     pub list_id: String,
     pub archived: bool,
 }
-use serde_json::Number;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ListSummary {
@@ -31,7 +31,25 @@ pub struct ListWipLimitDetail {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct ImportSyncStatus {
+    pub source_key: String,
+    pub status_id: String,
+}
+
+impl From<crate::client::lists::ImportSyncStatus> for ImportSyncStatus {
+    fn from(status: crate::client::lists::ImportSyncStatus) -> Self {
+        Self {
+            source_key: status.source_key,
+            status_id: status.status_id,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ListDetail {
+    pub revision: crate::client::Revision,
+    pub entry_requirements: Option<Vec<String>>,
+    pub import_sync_status: Option<ImportSyncStatus>,
     pub policy: Option<String>,
     pub split: Option<bool>,
     pub scrum: Option<ScrumList>,
@@ -78,6 +96,7 @@ pub struct ListCreateSuccess {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ListUpdatedField {
+    SwimlaneId,
     Title,
     Color,
     Starred,

@@ -16,6 +16,7 @@ pub struct SwimlaneCollectionSuccess {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct SwimlaneDetail {
+    pub revision: crate::client::Revision,
     pub scrum: Option<ScrumSwimlane>,
 
     pub scrum_revision: Option<serde_json::Number>,

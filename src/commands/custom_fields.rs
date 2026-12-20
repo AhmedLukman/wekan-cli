@@ -105,6 +105,25 @@ fn detail(
         name: value.name,
         field_type: type_name(value.field_type),
         settings: CustomFieldSettings {
+            jira_date_only: value.settings.jira_date_only.flatten(),
+            jira_cascade: value.settings.jira_cascade.flatten(),
+            jira_labels: value.settings.jira_labels.flatten(),
+            jira_source_field_name: value.settings.jira_source_field_name.flatten(),
+            jira_single_line: value.settings.jira_single_line.flatten(),
+            jira_rich_text: value.settings.jira_rich_text.flatten(),
+            jira_url: value.settings.jira_url.flatten(),
+            jira_date_time: value.settings.jira_date_time.flatten(),
+            open_project_choice_binding: value.settings.open_project_choice_binding.flatten(),
+            open_project_empty_choice_resource: value
+                .settings
+                .open_project_empty_choice_resource
+                .flatten(),
+            open_project_comment_key: value.settings.open_project_comment_key.flatten(),
+            open_project_date_only: value.settings.open_project_date_only.flatten(),
+            open_project_derived_date: value.settings.open_project_derived_date.flatten(),
+            open_project_scalar_type: value.settings.open_project_scalar_type.flatten(),
+            open_project_link: value.settings.open_project_link.flatten(),
+            open_project_formattable: value.settings.open_project_formattable.flatten(),
             jira_time_field: value.settings.jira_time_field.flatten(),
             jira_estimate_field_id: value.settings.jira_estimate_field_id.flatten(),
             jira_estimate_unit: value.settings.jira_estimate_unit.flatten(),
@@ -113,6 +132,12 @@ fn detail(
                 items
                     .into_iter()
                     .map(|item| CustomFieldDropdownItem {
+                        open_project_parent_href: item.open_project_parent_href.flatten(),
+                        open_project_label: item.open_project_label.flatten(),
+                        open_project_short: item.open_project_short.flatten(),
+                        open_project_unweighted: item.open_project_unweighted.flatten(),
+                        open_project_weight: item.open_project_weight.flatten(),
+                        open_project_href: item.open_project_href.flatten(),
                         item_id: item.item_id,
                         name: item.name,
                     })

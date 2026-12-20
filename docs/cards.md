@@ -10,6 +10,17 @@ Card-to-card dependency management is covered by the root
 metadata. `card get` preserves raw optional/null/empty dependency metadata and
 accepts stored dependency type strings without imposing the normalized enum.
 
+Both forms of `card get` include `jira_remote_links` for imported Jira web
+links. Each link has a URL and title and may include a summary and relationship.
+The field is null when Wekan stores no link metadata.
+
+Imported issue changes appear in `jira_issue_history` on both read routes
+and in custom-field searches. Each entry contains an ID, optional creation
+time and author, and a list of `changes`. Changes preserve the field name,
+field ID and type, original and new values (`from` and `to`), and their
+display strings (`from_string` and `to_string`). The history is null when
+Wekan has no stored changelog.
+
 The singular `wekan card` family covers board/list-scoped core CRUD, archive,
 and restore operations, plus custom-field assignment and board-wide lookup:
 
@@ -18,11 +29,11 @@ wekan card count --board <BOARD_ID> [--list <LIST_ID>]
 wekan card list --board <BOARD_ID> (--list <LIST_ID> | --swimlane <SWIMLANE_ID>)
 wekan card get <CARD_ID> [--board <BOARD_ID> --list <LIST_ID>]
 wekan card create --board <BOARD_ID> --list <LIST_ID> [--title <TITLE> | --null-title] --swimlane-id <ID> [FIELDS...]
-wekan card update <CARD_ID> --board <BOARD_ID> --list <LIST_ID> <FIELDS...>
+wekan card update <CARD_ID> --board <BOARD_ID> --list <LIST_ID> <FIELDS...> --revision <REVISION>
 wekan card archive <CARD_ID> --board <BOARD_ID> --list <LIST_ID>
 wekan card restore <CARD_ID> --board <BOARD_ID> --list <LIST_ID>
 wekan card delete <CARD_ID> --board <BOARD_ID> --list <LIST_ID> [--yes]
-wekan card set-custom-field <CARD_ID> --board <BOARD_ID> --list <LIST_ID> --custom-field <CUSTOM_FIELD_ID> [--value <TEXT>] [--value-json <JSON>]
+wekan card set-custom-field <CARD_ID> --board <BOARD_ID> --list <LIST_ID> --custom-field <CUSTOM_FIELD_ID> [--value <TEXT>] [--value-json <JSON>] --revision <REVISION>
 wekan card find-by-custom-field --board <BOARD_ID> --custom-field <CUSTOM_FIELD_ID> --value <TEXT>
 ```
 
@@ -41,7 +52,12 @@ response values, full lookup output, and pinned server limitations.
 
 ## Remaining reads and copying
 
-`card list` requires exactly one of `--list` and `--swimlane`. List results
+Omit both selectors for board-wide results containing `cards` and `removed_ids`.
+Use `--modified-since <TIMESTAMP>` with a time zone to request changes and
+removed IDs. This option conflicts with both selectors. Card summaries include
+`comments_count`, `last_comment_at`, `attachments_count`, `checklist_items_total`
+and `checklist_items_finished`. Select at most one of `--list` or `--swimlane`.
+List results
 preserve `{board_id, list_id, cards}`; swimlane results use
 `{board_id, swimlane_id, cards}`, with `list_id` on each card summary.
 List-scoped summaries normalize omitted assignees to `[]`; swimlane-scoped
@@ -98,7 +114,7 @@ Update accepts:
 
 At least one update field is required. Set and clear forms conflict. IDs and
 text are treated separately: IDs cannot be empty after trimming. Text is sent
-unchanged, so whitespace can trigger Wekan's text-clearing behavior. An empty title or description clears the stored text. Colors use Wekan v13.28's card palette or
+unchanged, so whitespace can trigger Wekan's text-clearing behavior. An empty title or description clears the stored text. Colors use Wekan v13.65's card palette or
 exactly `#rrggbb`.
 
 A sort value of zero moves the card to that numeric position. Both values of `--is-over-time` update the stored overtime flag.
@@ -111,9 +127,10 @@ Update results report submitted fields in this fixed order, regardless of option
 `custom_fields`, `stickers`, `locations`. These are the fields
 sent to Wekan.
 
-Wekan applies card-update fields independently, so it can persist an earlier
-field before rejecting a later one. The CLI reports the actual error without
-automatically retrying the request.
+Read the card with `wekan --output json card get CARD_ID` and pass its
+`data.revision` unchanged as `--revision`. Wekan checks it before editing.
+A stale revision produces HTTP 412. Review a fresh read before resubmitting.
+The CLI never retries the edit automatically.
 
 ## Movement and structured fields
 
@@ -122,14 +139,19 @@ its destination list. Supply all three `--new-*-id` flags for a cross-board
 move. Wekan ignores an incomplete cross-board destination and ignores
 same-board movement fields during a complete cross-board move. Moves require
 write access to the destination board and place the card at the top of its list.
-Wekan applies `--due-complete`, `--stickers`, and `--locations` after movement
-using the original scope, so combining them with a list or board move can return
-success without saving those later fields. Use separate requests to save them
-after a move.
+Wekan saves `--due-complete`, `--stickers` and `--locations` together with a
+valid move. Invalid movement leaves the submitted title unchanged.
+
+When a destination list requires fields the card lacks, Wekan rejects the move
+with HTTP 422. The CLI exits with status 5 and lists the missing fields. In
+JSON, `error.details.server_code` is `list-entry-requirements` and
+`error.details.missing_fields` contains each field's `id`, `label_key` and
+`name`. Date fields have a label key and custom fields have a name. The other
+value is `null`.
 
 `--archive true` archives and `--archive false` restores. Wekan hides archived
-cards from scoped `card get`; restore selects by board and card ID independently
-of the supplied list.
+cards from scoped `card get`. Use `card get CARD_ID` to read the current
+revision and list of an archived card before restoring it.
 
 Structured flags accept one JSON object or array, using Wekan's wire field names:
 
@@ -150,8 +172,8 @@ values. Custom fields, stickers, and locations replace their complete arrays;
 
 ```console
 wekan card create --board board-id --list list-id --swimlane-id lane-id --linked-id source-card-id
-wekan card update card-id --board board-id --list list-id --list-id destination-list-id
-wekan card update card-id --board board-id --list list-id --custom-fields '[{"_id":"field-id","value":"Ready"}]'
+wekan card update card-id --board board-id --list list-id --list-id destination-list-id --revision <REVISION>
+wekan card update card-id --board board-id --list list-id --custom-fields '[{"_id":"field-id","value":"Ready"}]' --revision <REVISION>
 ```
 
 ## Dedicated archive and restore
@@ -168,9 +190,7 @@ when the children belong to other lists. Archived cards disappear from scoped
 the document's previous `archived_at` timestamp.
 
 The existing `card update --archive <true|false>` remains available for requests
-that combine fields. Its restore behavior differs: the update endpoint selects
-by board and card ID independently of the supplied list, while the dedicated
-restore endpoint requires the correct list.
+that combine fields. Both restore paths require the card's current board and list.
 
 A missing or out-of-scope card returns HTTP 404. The CLI reports the native status for archive and restore failures.
 
@@ -199,7 +219,7 @@ missing required fields, invalid types or timestamps, and mismatched IDs or
 states cause `protocol_error`.
 
 These objects appear under the usual `{"ok":true,"data":...}` envelope.
-`card get` returns the complete supported Wekan v13.28 card document in snake
+`card get` returns the complete supported Wekan v13.65 card document in snake
 case; `_id` becomes `card_id` and `type` becomes `card_type`. Omitted collections become arrays except `watchers`, which is `null`
 when absent and preserves `[]` when present and empty. Omitted optional scalars become
 JSON `null`. The card, custom-field, sticker, location, dependency, vote, and
@@ -232,3 +252,41 @@ totals to zero; omitting those totals leaves them unchanged. An omitted option
 label defaults to its value; null suppresses that fallback.
 The native route checks the bot run,
 card scope, and caller authorization and returns the run ID and stored status.
+
+## History and estimated effort
+
+```console
+wekan card list --board BOARD_ID --modified-since 2026-12-01T00:00:00Z
+wekan card history CARD_ID --board BOARD_ID --field dueAt --offset 0 --limit 100
+wekan card effort CARD_ID --board BOARD_ID --assignee USER_ID --estimated 4 --remaining 2
+wekan card effort CARD_ID --board BOARD_ID --assignee USER_ID --clear
+```
+
+History returns the selected `field`, `board_id`, `card_id` and `changes` in
+newest-first order. Choose `dueAt` (default), `startAt`, `endAt` or `listId`.
+The limit is 1 to 500. Each change reports its date, user, old and new values.
+
+Effort uses the hours or days configured on the board. The user must be an
+assignee. Supply both values together or use `--clear` alone. Wekan returns
+HTTP 404 if the user is not assigned, and HTTP 409 if effort is disabled
+or the assignment changes during the write. Card reads expose `assignee_effort` with
+individual estimates and totals when enabled. Each write returns `card_id`
+and `user_id`. See [bulk updates](bulk-cards-and-labels.md#update-cards)
+for editing several cards at once.
+`card find-by-custom-field` returns the stored `assignee_effort` object keyed
+by hex-encoded user ID. Each entry contains `user_id`, `estimated_hours` and
+`remaining_hours`. An absent record is null and clearing the last entry can
+leave an empty object. Card details also preserve Microsoft To Do due and
+reminder strings in `sync_last_source`, including an empty reminder. The same
+object can include `start_date` (a calendar date, timestamp or empty string
+when cleared), `start_date_mapping` (the Jira custom field ID) and
+`due_complete` (the source's completion flag). These values describe the
+last synchronized source, which can differ from the current Wekan card.
+For a linked Notion card, `sync_last_source.description_hash` holds the
+64-character hexadecimal digest Wekan stores for the source description.
+
+Synchronized cards can also include provider-managed member IDs, label and
+task-order baselines, `open_project_time_entries` and the count of omitted
+entries. `sync_last_source` includes mapped Jira fields, past sprint IDs and
+OpenProject planning values when available. A cleared value can be null
+while its field mapping remains present.

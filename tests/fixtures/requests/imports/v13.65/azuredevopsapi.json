@@ -1,0 +1,15 @@
+{
+  "project": {
+    "id": "13d5d316-1bec-4eaa-916a-75484148f696",
+    "name": "Catalog board"
+  },
+  "workItems": [
+    {
+      "id": 101,
+      "fields": {
+        "System.TeamProject": "Catalog board",
+        "System.Title": "Catalog card"
+      }
+    }
+  ]
+}

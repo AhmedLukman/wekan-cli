@@ -67,6 +67,22 @@ pub(super) async fn execute(
 
 fn checklist_item_detail(document: ChecklistItemDocument) -> ChecklistItemDetail {
     ChecklistItemDetail {
+        planka_remote_id: document.planka_remote_id,
+        planka_sync_title: document.planka_sync_title,
+        planka_sync_source_key: document.planka_sync_source_key,
+        planka_sync_sort: document.planka_sync_sort,
+        planka_create_started_at: document.planka_create_started_at,
+        planka_sync_finished: document.planka_sync_finished,
+        planner_sync_source_key: document.planner_sync_source_key,
+        planner_sync_baseline: document.planner_sync_baseline,
+        focalboard_sync_source_key: document.focalboard_sync_source_key,
+        focalboard_sync_baseline: document.focalboard_sync_baseline,
+        fizzy_sync_source_key: document.fizzy_sync_source_key,
+        fizzy_sync_baseline: document.fizzy_sync_baseline,
+        basecamp_sync_source_key: document.basecamp_sync_source_key,
+        basecamp_sync_baseline: document.basecamp_sync_baseline,
+        businessmap_sync_source_key: document.businessmap_sync_source_key,
+        businessmap_sync_baseline: document.businessmap_sync_baseline,
         assignee_id: document.assignee_id,
         linked_card_id: document.linked_card_id,
         due_at: document.due_at,

@@ -60,6 +60,12 @@ pub(super) async fn execute(
 
 pub(super) fn checklist_detail(document: ChecklistDocument) -> ChecklistDetail {
     ChecklistDetail {
+        planka_remote_id: document.planka_remote_id,
+        planka_sync_title: document.planka_sync_title,
+        planka_sync_source_key: document.planka_sync_source_key,
+        planka_sync_sort: document.planka_sync_sort,
+        planka_create_started_at: document.planka_create_started_at,
+        start_at: document.start_at,
         last_reset_at: document.last_reset_at,
         reset_interval: document.reset_interval,
         due_at: document.due_at,

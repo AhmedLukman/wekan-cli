@@ -1,0 +1,14 @@
+{
+  "project": {
+    "id": "13d5d316-1bec-4eaa-916a-75484148f696",
+    "name": "Catalog board"
+  },
+  "tasks": [
+    {
+      "project_id": "13d5d316-1bec-4eaa-916a-75484148f696",
+      "id": "c9880015-2582-422d-b81c-4a5ff1165d80",
+      "name": "Catalog card"
+    }
+  ],
+  "states": []
+}

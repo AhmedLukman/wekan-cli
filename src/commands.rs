@@ -91,24 +91,32 @@ impl RootCommand {
             || matches!(self, Self::Attachment(args) if args.command.download_destination().is_some_and(|d| d.is_stdout()))
     }
 
-    pub(crate) fn export_delivery(&self) -> Option<&exports::DeliveryArgs> {
+    pub(crate) fn export_delivery(&self) -> Option<&exports::ExportFile> {
         match self {
+            Self::Admin(a) => match &a.command {
+                admin::AdminCommand::Export(e) => Some(&e.delivery.file),
+                _ => None,
+            },
+            Self::User(a) => match &a.command {
+                users::UserCommand::Export(e) => Some(&e.delivery.file),
+                _ => None,
+            },
             Self::Board(a) => match &a.command {
-                boards::BoardCommand::Export(e) => Some(&e.delivery),
-                boards::BoardCommand::ExportAll(e) => Some(&e.delivery),
-                boards::BoardCommand::Chart(a) => a.delivery(),
+                boards::BoardCommand::Export(e) => Some(&e.delivery.file),
+                boards::BoardCommand::ExportAll(e) => Some(&e.delivery.file),
+                boards::BoardCommand::Chart(a) => a.delivery().map(|d| &d.file),
                 _ => None,
             },
             Self::Card(a) => {
                 if let cards::CardCommand::Export(e) = &a.command {
-                    Some(&e.delivery)
+                    Some(&e.delivery.file)
                 } else {
                     None
                 }
             }
             Self::Attachment(a) => {
                 if let attachments::AttachmentCommand::Export(e) = &a.command {
-                    Some(&e.delivery)
+                    Some(&e.delivery.file)
                 } else {
                     None
                 }

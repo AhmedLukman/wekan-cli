@@ -1,13 +1,13 @@
-//! Stored v13.28 account channels. Response secrets become presence flags at decode.
+//! Stored v13.65 account channels. Response secrets become presence flags at decode.
 use serde::{Deserialize, Deserializer, Serialize};
 
-fn date<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+pub(super) fn date<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let value = String::deserialize(d)?;
     crate::client::datetime::validate_response_date(&value)
-        .map_err(|()| serde::de::Error::custom("invalid account-channel timestamp"))?;
+        .map_err(|()| serde::de::Error::custom("invalid account timestamp"))?;
     Ok(value)
 }
-fn optional_date<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+pub(super) fn optional_date<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     date(d).map(Some)
 }
 

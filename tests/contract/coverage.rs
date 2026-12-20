@@ -302,6 +302,22 @@ fn generated_contract_matches_documented_operations() {
     let file =
         std::fs::File::open(path).expect("the generated corrected contract must be readable");
     let spec: serde_yaml_ng::Value = serde_yaml_ng::from_reader(file).unwrap();
+    let bulk = &spec["definitions"]["VerifiedCardsBulkUpdateFields"]["properties"];
+    for field in ["title", "sort", "isOverTime"] {
+        assert!(bulk[field]["type"].is_string());
+        assert!(bulk[field].get("x-nullable").is_none(), "{field}");
+    }
+    for field in [
+        "description",
+        "receivedAt",
+        "startAt",
+        "dueAt",
+        "endAt",
+        "members",
+        "assignees",
+    ] {
+        assert_eq!(bulk[field]["x-nullable"], true, "{field}");
+    }
     let paths = spec["paths"]
         .as_mapping()
         .expect("the corrected contract must define paths");

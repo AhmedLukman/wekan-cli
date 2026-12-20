@@ -31,8 +31,44 @@ pub struct CustomFieldSummary {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CustomFieldDropdownItem {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_parent_href: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_label: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_short: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_unweighted: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_weight: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_href: Option<Option<String>>,
     #[serde(rename = "_id")]
     pub item_id: String,
     pub name: String,
@@ -42,6 +78,102 @@ pub struct CustomFieldDropdownItem {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CustomFieldSettings {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_date_only: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_cascade: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_labels: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_source_field_name: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_single_line: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_rich_text: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_url: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub jira_date_time: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_choice_binding: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_empty_choice_resource: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_comment_key: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_date_only: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_derived_date: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_scalar_type: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_link: Option<Option<bool>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "nullable_setting"
+    )]
+    pub open_project_formattable: Option<Option<bool>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -475,7 +607,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
         deserializer.deserialize_map(Visitor(std::marker::PhantomData))
     }
 }
-fn settings_object<'de, D: serde::Deserializer<'de>>(
+pub(super) fn settings_object<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<CustomFieldSettings, D::Error> {
     Object::<CustomFieldSettings>::deserialize(deserializer).map(|value| value.0)

@@ -22,7 +22,7 @@ use crate::commands::client_error::map_client_error_with_not_found;
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Wekan v13.28 self-targeting returns the unchanged user without disabling login."
+    after_help = "Wekan v13.65 self-targeting returns the unchanged user without disabling login."
 )]
 pub struct DisableLoginArgs {
     /// Wekan user ID whose login will be disabled.

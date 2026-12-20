@@ -398,7 +398,7 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
                 if data.source_board_id == data.target_board_id {
                     "List moved"
                 } else {
-                    "Cross-board list move request accepted (source list retained; position ignored)"
+                    "Cross-board list move request accepted (source list retained)"
                 },
                 formatting::render_object(data)
             )
@@ -419,12 +419,23 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
         ) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CardCount(data)) => cards::render_card_count(data),
         (OutputFormat::Json, CommandSuccess::CardCount(data)) => render_json_success(data),
+        (OutputFormat::Human, CommandSuccess::BoardCards(data)) => formatting::render_object(data),
+        (OutputFormat::Json, CommandSuccess::BoardCards(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::SwimlaneCards(data)) => {
             cards::render_swimlane_cards(data)
         }
         (OutputFormat::Json, CommandSuccess::SwimlaneCards(data)) => render_json_success(data),
+        (OutputFormat::Human, CommandSuccess::CardHistory(data)) => formatting::render_object(data),
+        (OutputFormat::Json, CommandSuccess::CardHistory(data)) => render_json_success(data),
+        (OutputFormat::Human, CommandSuccess::AssigneeEffort(data)) => {
+            formatting::render_object(data)
+        }
+        (OutputFormat::Json, CommandSuccess::AssigneeEffort(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CardBatch(data)) => cards::render_batch(data),
         (OutputFormat::Json, CommandSuccess::CardBatch(data)) => match data {
+            crate::command_result::CardBatchResult::CardBulkUpdate(data) => {
+                render_json_success(data)
+            }
             crate::command_result::CardBatchResult::CardBulkCreate(data) => {
                 render_json_success(data)
             }
@@ -441,8 +452,16 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
             boards::render_label_added(data)
         }
         (OutputFormat::Json, CommandSuccess::BoardLabelAdded(data)) => render_json_success(data),
+        (OutputFormat::Human, CommandSuccess::BoardLabelDeleted(data)) => {
+            formatting::render_object(data)
+        }
+        (OutputFormat::Json, CommandSuccess::BoardLabelDeleted(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CardLabels(data)) => formatting::render_object(data),
         (OutputFormat::Json, CommandSuccess::CardLabels(data)) => render_json_success(data),
+        (OutputFormat::Human, CommandSuccess::BoardDirectory(data)) => {
+            formatting::render_object(data)
+        }
+        (OutputFormat::Json, CommandSuccess::BoardDirectory(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::BoardMembers(data)) => {
             formatting::render_object(data)
         }
@@ -705,6 +724,10 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
         (OutputFormat::Json, CommandSuccess::CardCustomFieldQuery(data)) => {
             render_json_success(data)
         }
+        (OutputFormat::Human, CommandSuccess::BoardComments(data)) => {
+            formatting::render_object(data)
+        }
+        (OutputFormat::Json, CommandSuccess::BoardComments(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CommentCollection(data)) => {
             render_comment_collection(data)
         }
@@ -886,6 +909,10 @@ pub fn render_error(format: OutputFormat, error: &AppError) -> String {
                     "\nInvalid label IDs: {}",
                     formatting::escape_terminal_controls(&ids.join(", "))
                 ));
+            }
+            if let Some(fields) = &error.details().missing_fields {
+                rendered.push('\n');
+                rendered.push_str(&cards::render_missing_fields(fields));
             }
             if let Some(response) = &error.details().response {
                 rendered.push('\n');

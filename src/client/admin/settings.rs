@@ -16,6 +16,9 @@ pub struct GlobalSettingsDocument {
     pub hide_logo: Option<bool>,
     pub hide_card_counter_list: Option<bool>,
     pub hide_board_member_list: Option<bool>,
+    pub show_card_avatar_full_names: Option<bool>,
+    pub show_minicard_avatar_full_names: Option<bool>,
+    pub allow_domain_invitations: Option<bool>,
     pub custom_login_logo_image_url: Option<String>,
     pub custom_login_logo_link_url: Option<String>,
     pub custom_help_link_url: Option<String>,
@@ -102,6 +105,24 @@ pub struct UpdateGlobalSettings {
         skip_serializing_if = "Option::is_none"
     )]
     pub hide_board_member_list: Option<Option<bool>>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_card_avatar_full_names: Option<Option<bool>>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub show_minicard_avatar_full_names: Option<Option<bool>>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allow_domain_invitations: Option<Option<bool>>,
     #[serde(
         default,
         deserialize_with = "present_nullable",

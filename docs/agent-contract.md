@@ -108,6 +108,16 @@ or emulate server behavior.
 
 ## Errors
 
+### Conditional edits
+
+Pass the current unquoted decimal `--revision` to `board rename`, `board label
+delete`, `board view-settings update`, `card update`, `card set-custom-field`,
+`list update` and `swimlane update`. Read `data.revision` from the matching
+`get` command, or `data.settings.revision` for board view settings. Treat the
+value as a string. The CLI sends a quoted `If-Match` header. A stale edit
+returns HTTP 412. Fetch and review the latest data before attempting another
+edit. Each item in `card bulk update` carries its own revision.
+
 Error envelopes have a stable code, human-readable message, and details object:
 
 ```json

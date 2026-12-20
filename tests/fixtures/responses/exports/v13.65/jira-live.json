@@ -1,0 +1,86 @@
+{
+  "board": {
+    "name": "Inspect"
+  },
+  "wekanTextFormat": "markdown",
+  "wekanBoardTheme": {
+    "color": "belize"
+  },
+  "wekanLists": [
+    "Todo"
+  ],
+  "wekanListCategories": [
+    {
+      "title": "Todo",
+      "category": null
+    }
+  ],
+  "wekanSwimlanes": [
+    "Default"
+  ],
+  "issues": [
+    {
+      "key": "WEKAN-1",
+      "wekanSwimlane": "Default",
+      "wekanDueComplete": false,
+      "wekanChecklists": [
+        {
+          "title": "Check",
+          "items": [
+            {
+              "title": "hi",
+              "done": false
+            }
+          ]
+        }
+      ],
+      "fields": {
+        "summary": "Alpha",
+        "description": "",
+        "status": {
+          "name": "Todo"
+        },
+        "labels": [],
+        "versions": [],
+        "timetracking": {
+          "timeSpentSeconds": 0
+        },
+        "created": "2026-12-17T07:18:51.889Z",
+        "updated": "2026-12-17T07:18:51.889Z",
+        "reporter": {
+          "displayName": "cliinspect3167e06426"
+        },
+        "subtasks": [
+          {
+            "fields": {
+              "summary": "hi",
+              "status": {
+                "statusCategory": {
+                  "key": "new"
+                }
+              }
+            }
+          }
+        ],
+        "comment": {
+          "comments": [
+            {
+              "body": "Sample note",
+              "author": {
+                "name": "cliinspect3167e06426"
+              },
+              "created": "2026-12-17T07:18:58.487Z",
+              "wekanCommentId": "1"
+            }
+          ]
+        }
+      },
+      "wekanAttachments": [
+        {
+          "name": "fixture.bin",
+          "type": "application/octet-stream"
+        }
+      ]
+    }
+  ]
+}

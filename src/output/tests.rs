@@ -625,6 +625,8 @@ fn user_detail_output_is_typed_secret_free_and_terminal_safe() {
         feature_preview: None,
         inactivity_clock_start: None,
         login_disabled_reason: None,
+        login_disabled_at: None,
+        legal_acceptances: None,
         anonymized: None,
         anonymized_at: None,
 
@@ -908,7 +910,7 @@ fn defective_endpoints_report_requests_without_completion_claims() {
                 target_swimlane_id: None,
                 returned_list_id: "l".into(),
             }),
-            "Cross-board list move request accepted (source list retained; position ignored)",
+            "Cross-board list move request accepted (source list retained)",
         ),
     ];
     for (success, heading) in cases {
@@ -972,7 +974,7 @@ fn board_outputs_are_stable_comprehensive_and_terminal_safe() {
     assert_eq!(list_json["data"]["boards"][0]["board_id"], "board-1");
     assert!(render_success(OutputFormat::Human, &list).contains(r"Board\nnext"));
 
-    let board = serde_json::from_value(serde_json::json!({
+    let board = serde_json::from_value(serde_json::json!({"revision":"123",
         "board_id": "board-1",
         "title": "Board\u{1b}]52;c;clipboard\u{7}",
         "permission": "private",
@@ -1041,6 +1043,9 @@ fn list_outputs_are_stable_comprehensive_and_terminal_safe() {
     assert!(render_success(OutputFormat::Human, &collection).contains(r"Todo\nnext"));
 
     let shown = CommandSuccess::ListShown(ListDetail {
+        revision: "1".parse().unwrap(),
+        entry_requirements: None,
+        import_sync_status: None,
         policy: None,
         split: None,
         scrum: None,
@@ -1128,6 +1133,12 @@ fn card_outputs_are_stable_comprehensive_and_terminal_safe() {
         board_id: "board-1".to_owned(),
         list_id: "list-1".to_owned(),
         cards: vec![CardSummary {
+            assignee_effort: None,
+            comments_count: 0,
+            last_comment_at: None,
+            checklist_items_total: 0,
+            checklist_items_finished: 0,
+            attachments_count: 0,
             board_id: None,
             modified_at: None,
             date_last_activity: None,
@@ -1173,6 +1184,9 @@ fn card_outputs_are_stable_comprehensive_and_terminal_safe() {
     assert!(collection_human.contains("user-1"));
 
     let card = crate::command_result::CardDetail {
+        assignee_effort: None,
+        reminder_at: None,
+        revision: Some("1".parse().unwrap()),
         flow: None,
         estimated_hours: None,
         billable: None,
@@ -1182,6 +1196,47 @@ fn card_outputs_are_stable_comprehensive_and_terminal_safe() {
         drawings: None,
         custom_field_links: None,
         sync_last_source: None,
+        sync_checklist_source_key: None,
+        sync_parent_id: None,
+        sync_dependency_keys: None,
+        notion_synced_member_ids: None,
+        teamwork_synced_member_ids: None,
+        asana_synced_member_ids: None,
+        clickup_synced_member_ids: None,
+        linear_synced_member_ids: None,
+        planka_synced_member_ids: None,
+        wrike_synced_member_ids: None,
+        monday_synced_member_ids: None,
+        repository_synced_member_ids: None,
+        taiga_synced_member_ids: None,
+        kanboard_synced_member_ids: None,
+        fizzy_synced_member_ids: None,
+        planner_synced_member_ids: None,
+        businessmap_synced_member_ids: None,
+        meistertask_synced_member_ids: None,
+        redmine_synced_member_ids: None,
+        basecamp_synced_member_ids: None,
+        plane_synced_member_ids: None,
+        deck_synced_member_ids: None,
+        todoist_synced_member_ids: None,
+        kanbanflow_synced_member_ids: None,
+        trello_synced_member_ids: None,
+        jira_synced_member_ids: None,
+        open_project_synced_member_ids: None,
+        open_project_synced_watcher_ids: None,
+        jira_synced_voter_ids: None,
+        open_project_time_entries_omitted: None,
+        open_project_time_entries: None,
+        sync_archived_from_source_at: None,
+        sync_ms_todo_previous_status: None,
+        sync_todoist_occurrence: None,
+        google_task_order_baseline: None,
+        google_task_parent_baseline: None,
+        planka_label_baseline: None,
+        jira_label_baseline: None,
+        ms_todo_label_baseline: None,
+        jira_issue_history: None,
+        jira_remote_links: None,
         email: None,
         scrum_revision: None,
         parent_ids: None,
@@ -1326,6 +1381,9 @@ fn comment_outputs_are_stable_comprehensive_and_terminal_safe() {
         board_id: "board-1".to_owned(),
         card_id: "card-1".to_owned(),
         comments: vec![CommentSummary {
+            created_at: None,
+            modified_at: None,
+            parent_id: String::new(),
             comment_id: "comment-1".to_owned(),
             text: "Hello\nnext".to_owned(),
             author_id: "user-1".to_owned(),
@@ -1362,16 +1420,29 @@ fn comment_outputs_are_stable_comprehensive_and_terminal_safe() {
         modified_at: "2030-01-02T03:05:05Z".to_owned(),
         author_id: "user-1".to_owned(),
         sync_comment_id: None,
+        open_project_comment_send_started_at: None,
+        open_project_sent_comment_id: Some("456".to_owned()),
+        jira_comment_send_started_at: None,
+        jira_comment_delivery_id: None,
+        jira_sent_comment_id: None,
+        planka_comment_send_started_at: None,
+        planka_sent_comment_id: None,
+        planka_comment_sent_baseline: None,
+        todoist_send_started_at: None,
+        open_project_journal: None,
+        open_project_activity_detail_lengths: None,
     });
     let shown_json: serde_json::Value =
         serde_json::from_str(&render_success(OutputFormat::Json, &shown)).unwrap();
     assert_eq!(shown_json["data"]["parent_id"], serde_json::Value::Null);
     assert_eq!(shown_json["data"]["author_id"], "user-1");
+    assert_eq!(shown_json["data"]["open_project_sent_comment_id"], "456");
     let shown_human = render_success(OutputFormat::Human, &shown);
     assert!(!shown_human.contains('\u{1b}'));
     assert!(!shown_human.contains('\u{7}'));
     assert!(!shown_human.contains("parent_id"));
     assert!(shown_human.contains("created_at: 2030-01-02T03:04:05Z"));
+    assert!(shown_human.contains("open_project_sent_comment_id: 456"));
 
     let created = CommandSuccess::CommentCreated(CommentCreateSuccess {
         board_id: "board-1".to_owned(),
@@ -1452,6 +1523,7 @@ fn swimlane_outputs_are_stable_comprehensive_and_terminal_safe() {
     assert!(render_success(OutputFormat::Human, &collection).contains(r"Delivery\nnext"));
 
     let shown = CommandSuccess::SwimlaneShown(SwimlaneDetail {
+        revision: "1".parse().unwrap(),
         scrum: None,
         scrum_revision: None,
         swimlane_id: "swimlane-1".to_owned(),

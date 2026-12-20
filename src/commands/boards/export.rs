@@ -10,6 +10,49 @@ use crate::{
 };
 use clap::Args;
 
+// models/lib/exportFields.js permits card, list and swimlane selectors on these formats.
+const SCOPED_EXTERNAL_FORMATS: &[&str] = &[
+    "github",
+    "gitlab",
+    "gitea",
+    "forgejo",
+    "jira",
+    "openproject",
+    "deck",
+    "kanboard",
+    "taiga",
+    "asana",
+    "zenkit",
+    "taskwarrior",
+    "markdown",
+    "obsidian",
+    "orgmode",
+    "todotxt",
+    "opml",
+    "leo",
+    "csv",
+    "scsv",
+    "todoist",
+    "meistertask",
+    "linear",
+    "ticktick",
+    "clickup",
+    "pivotal",
+    "redmine",
+    "quire",
+    "notion",
+    "mslists",
+    "azuredevops",
+    "tsv",
+    "planner",
+    "monday",
+    "businessmap",
+    "teamwork",
+    "wrike",
+    "mbox",
+    "enex",
+];
+
 #[derive(Debug, Args)]
 pub struct ExportArgs {
     /// Board to export.
@@ -21,16 +64,16 @@ pub struct ExportArgs {
     /// Native section to include. Repeat to select multiple sections.
     #[arg(long = "field",value_parser = exports::BOARD_FIELDS)]
     pub fields: Vec<String>,
-    /// Swimlane scope (JSON, XLSX, PDF, ZIP).
+    /// Swimlane scope for native and supported external formats.
     #[arg(long,value_parser = exports::scope_id)]
     pub swimlane: Option<String>,
-    /// List scope (JSON, XLSX, PDF, ZIP).
+    /// List scope for native and supported external formats.
     #[arg(long,value_parser = exports::scope_id)]
     pub list: Option<String>,
-    /// Card scope (JSON, XLSX, PDF, ZIP).
-    #[arg(long,value_parser = exports::scope_id)]
+    /// Card scope for native and supported external formats.
+    #[arg(long,value_parser = exports::card_scope_id)]
     pub card: Option<String>,
-    /// Checklist scope (JSON, XLSX, PDF, ZIP).
+    /// Checklist scope (JSON, XLSX, PDF, ZIP, ICS).
     #[arg(long,value_parser = exports::scope_id)]
     pub checklist: Option<String>,
     /// Include base64 attachment data in JSON exports.
@@ -46,7 +89,7 @@ pub struct ExportArgs {
 }
 impl ExportArgs {
     pub(crate) fn validate(&self) -> Result<(), AppError> {
-        self.delivery.validate()?;
+        self.delivery.file.validate()?;
         let scoped = self.swimlane.is_some()
             || self.list.is_some()
             || self.card.is_some()
@@ -57,9 +100,16 @@ impl ExportArgs {
                 "json" | "xlsx" | "pdf" | "zip" | "ics"
             )
         {
-            return Err(AppError::invalid_input(
-                "scope selectors require json, xlsx, pdf, zip or ics format",
-            ));
+            if self.checklist.is_some() {
+                return Err(AppError::invalid_input(
+                    "checklist scope requires json, xlsx, pdf, zip or ics format",
+                ));
+            }
+            if !SCOPED_EXTERNAL_FORMATS.contains(&self.format.as_str()) {
+                return Err(AppError::invalid_input(
+                    "this export format does not support scope selectors",
+                ));
+            }
         }
         if self.attachments.is_some() && self.format != "json" {
             return Err(AppError::invalid_input(

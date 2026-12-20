@@ -6,7 +6,11 @@ async fn run(app: &LiveApp, server: &str, args: &[&str]) -> Result<Value, AppErr
     let mut argv = vec!["wekan", "--server", server, "--output", "json"];
     argv.extend_from_slice(args);
     let result = app
-        .execute(Cli::try_parse_from(argv).unwrap().command)
+        .execute(
+            crate::support::live::parse(app.credential_store(), server, &argv)
+                .await
+                .command,
+        )
         .await?;
     Ok(
         serde_json::from_str::<Value>(&wekan_cli::output::render_success(
@@ -83,10 +87,10 @@ async fn wait_members(
     panic!("rule member action did not reach expected state");
 }
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_RULE_E2E_URL"]
-async fn complete_rule_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_RULE_E2E_URL"]
+async fn complete_rule_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_RULE_E2E_URL")
-        .expect("set WEKAN_RULE_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_RULE_E2E_URL to an isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)

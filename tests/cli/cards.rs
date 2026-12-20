@@ -2,36 +2,38 @@ use crate::support::wekan;
 use predicates::prelude::*;
 
 #[test]
-fn card_list_help_and_errors_show_one_required_scope_selector() {
+fn card_list_uses_board_scope_by_default_and_rejects_conflicting_filters() {
     use clap::Parser;
     use wekan_cli::cli::Cli;
 
+    let base = ["wekan", "card", "list", "--board", "b"];
+    assert!(Cli::try_parse_from(base).is_ok());
     for selector in ["--list", "--swimlane"] {
+        assert!(Cli::try_parse_from(base.into_iter().chain([selector, "scope"])).is_ok());
         assert!(
-            Cli::try_parse_from(["wekan", "card", "list", "--board", "b", selector, "scope"])
-                .is_ok()
+            Cli::try_parse_from(base.into_iter().chain([
+                selector,
+                "scope",
+                "--modified-since",
+                "2026-12-01T00:00:00Z"
+            ]))
+            .is_err()
         );
     }
-    for args in [
-        vec!["card", "list", "--help"],
-        vec!["card", "list", "--board", "b"],
+    assert!(
+        Cli::try_parse_from(base.into_iter().chain(["--list", "l", "--swimlane", "s"])).is_err()
+    );
+    let output = wekan().args(["card", "list", "--help"]).output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    for field in [
+        "--board",
+        "--list",
+        "--swimlane",
+        "--modified-since",
+        "board-wide",
     ] {
-        let output = wekan().args(&args).output().unwrap();
-        let text = if args.contains(&"--help") {
-            assert!(output.status.success());
-            String::from_utf8(output.stdout).unwrap()
-        } else {
-            assert_eq!(output.status.code(), Some(2));
-            String::from_utf8(output.stderr).unwrap()
-        };
-        let usage = text
-            .lines()
-            .find(|line| line.starts_with("Usage:"))
-            .unwrap();
-        assert!(
-            usage.contains("--list <LIST_ID>|--swimlane <SWIMLANE_ID>"),
-            "{usage}"
-        );
+        assert!(text.contains(field), "{text}");
     }
 }
 

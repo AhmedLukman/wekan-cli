@@ -70,6 +70,7 @@ pub(super) async fn verify_complete_create_and_update(
         panic!("expected card creation");
     };
     let card_id = &created.card_id;
+    verify_sync_dates(app, server, &board.board_id, &list.list_id, card_id).await;
 
     let mut custom_values = Vec::new();
     for (name, kind, value) in [
@@ -99,6 +100,7 @@ pub(super) async fn verify_complete_create_and_update(
         };
         custom_values.push(serde_json::json!({"_id":field.custom_field_id,"value":value}));
     }
+    let required_field = format!("custom:{}", custom_values[0]["_id"].as_str().unwrap());
     let custom_values = serde_json::to_string(&custom_values).unwrap();
 
     update(app, server, &board.board_id, &list.list_id, card_id, &[
@@ -220,6 +222,33 @@ pub(super) async fn verify_complete_create_and_update(
     .await
     .expect_err("the scoped get hides archived cards");
     assert_eq!(archived.code(), ErrorCode::NotFound);
+    // The update route checks the list even when restoring an archived card.
+    let wrong_list = execute_live_card(
+        app,
+        server,
+        &[
+            "update",
+            card_id,
+            "--board",
+            &board.board_id,
+            "--list",
+            "wrong-list",
+            "--archive",
+            "false",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(wrong_list.details().http_status, Some(404));
+    let CommandSuccess::CardShown(still_archived) =
+        execute_live_card(app, server, &["get", card_id])
+            .await
+            .unwrap()
+    else {
+        panic!("expected archived card detail");
+    };
+    assert!(still_archived.archived);
+
     update(
         app,
         server,
@@ -270,7 +299,7 @@ pub(super) async fn verify_complete_create_and_update(
         ],
     )
     .await
-    .expect_err("Wekan must reject an invalid same-board swimlane after the earlier title write");
+    .expect_err("Wekan must reject an invalid same-board swimlane before changing the title");
     assert!(
         serde_json::to_value(rejected.details())
             .unwrap()
@@ -282,7 +311,7 @@ pub(super) async fn verify_complete_create_and_update(
             .await
             .title
             .as_deref(),
-        Some("Saved before invalid movement")
+        Some("Extended fields")
     );
 
     let incomplete = execute_live_card(
@@ -309,6 +338,47 @@ pub(super) async fn verify_complete_create_and_update(
             .as_deref(),
         Some(list.list_id.as_str())
     );
+
+    // List entry requirements are configured outside the REST API.
+    let set_requirements = |fields: &[&str]| {
+        let matched = attachment_fixtures::fixture_command(
+            "mongodb",
+            "mongosh",
+            "const r=db.getSiblingDB('wekan').lists.updateOne({_id:p.id},{$set:{entryRequirements:p.fields}});print(JSON.stringify(r.matchedCount));",
+            &serde_json::json!({"id":destination_list.list_id, "fields":fields}),
+        );
+        assert_eq!(matched, 1);
+    };
+    set_requirements(&["dueAt", &required_field]);
+    let rejected = execute_live_card(
+        app,
+        server,
+        &[
+            "update",
+            card_id,
+            "--board",
+            &board.board_id,
+            "--list",
+            &list.list_id,
+            "--list-id",
+            &destination_list.list_id,
+        ],
+    )
+    .await
+    .expect_err("the destination requires a due date and a custom field");
+    assert_eq!(rejected.details().http_status, Some(422), "{rejected:?}");
+    assert_eq!(
+        rejected.details().server_code.as_deref(),
+        Some("list-entry-requirements")
+    );
+    assert_eq!(
+        serde_json::to_value(&rejected.details().missing_fields).unwrap(),
+        serde_json::json!([
+            {"id":"dueAt","label_key":"due-date","name":null},
+            {"id":required_field,"label_key":null,"name":"Text"}
+        ])
+    );
+    set_requirements(&[]);
     update(
         app,
         server,
@@ -325,9 +395,9 @@ pub(super) async fn verify_complete_create_and_update(
             "--due-complete",
             "true",
             "--stickers",
-            r#"[{"icon":"ignored-after-move"}]"#,
+            r#"[{"icon":"moved"}]"#,
             "--locations",
-            r#"[{"name":"Ignored after move"}]"#,
+            r#"[{"name":"Moved"}]"#,
         ],
     )
     .await;
@@ -344,8 +414,9 @@ pub(super) async fn verify_complete_create_and_update(
         moved.last_move_reason.as_deref(),
         Some("Native move reason")
     );
-    assert_eq!(moved.due_complete, cleared.due_complete);
-    assert!(moved.stickers.is_empty() && moved.locations.is_empty());
+    assert_eq!(moved.due_complete, Some(true));
+    assert_eq!(moved.stickers.len(), 1);
+    assert_eq!(moved.locations.len(), 1);
     assert_eq!(
         moved.list_id.as_deref(),
         Some(destination_list.list_id.as_str())
@@ -591,6 +662,48 @@ pub(super) async fn verify_complete_create_and_update(
     )
     .await
     .unwrap();
+}
+
+async fn verify_sync_dates(app: &live::LiveApp, server: &str, board: &str, list: &str, card: &str) {
+    use serde_json::json;
+
+    assert!(
+        get(app, server, board, list, card)
+            .await
+            .sync_last_source
+            .is_none()
+    );
+    // The sync worker stores calendar dates, timestamps or an empty date on clear.
+    // Only Jira's mapped start date carries a custom-field identifier.
+    for baseline in [
+        json!({"startDate":"2028-02-29", "startDateMapping":"customfield_105"}),
+        json!({"startDate":"2028-04-01T09:00:00.000Z", "dueComplete":true}),
+        json!({"startDate":"", "dueComplete":false}),
+    ] {
+        let matched = attachment_fixtures::fixture_command(
+            "mongodb",
+            "mongosh",
+            "const r=db.getSiblingDB('wekan').cards.updateOne({_id:p.card},{$set:{syncLastSource:p.baseline}});print(JSON.stringify(r.matchedCount));",
+            &json!({"card":card,"baseline":baseline}),
+        );
+        assert_eq!(matched, 1);
+        for args in [
+            &["card", "get", card][..],
+            &["card", "get", card, "--board", board, "--list", list],
+        ] {
+            let detail = live::run(app, server, args).await.unwrap();
+            let source = &detail["sync_last_source"];
+            assert_eq!(source["start_date"], baseline["startDate"]);
+            assert_eq!(source["start_date_mapping"], baseline["startDateMapping"]);
+            assert_eq!(source["due_complete"], baseline["dueComplete"]);
+        }
+    }
+    attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        "db.getSiblingDB('wekan').cards.updateOne({_id:p.card},{$unset:{syncLastSource:''}});print('{}');",
+        &json!({"card":card}),
+    );
 }
 
 async fn get(

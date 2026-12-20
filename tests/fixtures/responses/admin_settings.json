@@ -1,4 +1,7 @@
 {
+  "allowDomainInvitations": true,
+  "showCardAvatarFullNames": false,
+  "showMinicardAvatarFullNames": false,
   "_id": "global-settings",
   "disableRegistration": true,
   "disableForgotPassword": true,

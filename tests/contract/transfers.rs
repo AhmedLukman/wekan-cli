@@ -315,7 +315,7 @@ async fn remaining_reads_map_swimlane_projection_and_decode_complete_cards_stric
         .and(header("authorization", "Bearer user-token"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(
-                json!([{"_id":"c","listId":"l","assignees":[null,"u"],"title":null}]),
+                json!([{"commentsCount":0,"lastCommentAt":null,"checklistItemsTotal":0,"checklistItemsFinished":0,"attachmentsCount":0,"_id":"c","listId":"l","assignees":[null,"u"],"title":null}]),
             ),
         )
         .expect(1)

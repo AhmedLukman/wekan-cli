@@ -13,11 +13,13 @@ mod copy;
 pub mod domains;
 mod export;
 pub mod import;
-pub mod presentation;
-pub mod trello_import;
-pub use copy::CopyBoardRequest;
 pub mod labels;
 pub mod members;
+pub mod presentation;
+pub mod source;
+pub mod trello_import;
+
+pub use copy::CopyBoardRequest;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -238,6 +240,8 @@ pub struct BoardWatcher {
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
 pub struct BoardLabel {
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub jira_component: Option<Box<source::JiraComponent>>,
     #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
     pub due_at: Option<String>,
     #[serde(default, deserialize_with = "super::decoding::optional_non_null")]
@@ -285,7 +289,35 @@ pub struct BoardDomain {
     deny_unknown_fields,
     rename_all(deserialize = "camelCase", serialize = "snake_case")
 )]
+pub struct AssigneeEffortSettings {
+    pub enabled: bool,
+    pub writers: String,
+    pub unit: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    deny_unknown_fields,
+    rename_all(deserialize = "camelCase", serialize = "snake_case")
+)]
 pub struct BoardDocument {
+    pub jira_project_category: Option<crate::client::metadata::JiraProjectCategory>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub jira_project_identity: Option<Box<source::JiraProjectIdentity>>,
+    #[serde(default, deserialize_with = "super::decoding::present_objects")]
+    pub jira_project_statuses: Option<Vec<source::JiraProjectStatus>>,
+    #[serde(default, deserialize_with = "super::decoding::present_object")]
+    pub import_sync_source: Option<source::ImportSyncSource>,
+    pub revision: crate::client::Revision,
+    pub allows_minicard_menu: Option<bool>,
+    pub show_card_avatar_full_names: Option<bool>,
+    pub show_minicard_avatar_full_names: Option<bool>,
+    pub show_minicard_date_time: Option<bool>,
+    pub show_minicard_date_relative: Option<bool>,
+    pub due_soon_hours: Option<serde_json::Number>,
+    pub overdue_after_hours: Option<serde_json::Number>,
+    pub default_list_width: Option<serde_json::Number>,
+    pub assignee_effort_settings: Option<crate::client::boards::AssigneeEffortSettings>,
     pub show_empty_card_fields: Option<bool>,
     pub card_settings_section_order: Option<Vec<String>>,
     pub minicard_settings_section_order: Option<Vec<String>>,
@@ -626,12 +658,14 @@ impl WekanClient {
         &self,
         board_id: &str,
         title: &str,
+        revision: &crate::client::Revision,
         token: &SecretString,
     ) -> Result<RenameBoardResult, ClientError> {
         let body = self
             .execute_success_request(
                 self.http
                     .put(self.board_endpoint(board_id, Some("title"))?)
+                    .header(reqwest::header::IF_MATCH, revision.if_match())
                     .header(ACCEPT, "application/json")
                     .bearer_auth(token.expose_secret())
                     .json(&RenameBoardRequest { title }),

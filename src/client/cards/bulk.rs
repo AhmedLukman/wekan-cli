@@ -1,8 +1,9 @@
 use reqwest::{StatusCode, header::ACCEPT};
 use secrecy::{ExposeSecret, SecretString};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::inputs::present_value;
 use crate::client::{ClientError, WekanClient, decoding::decode_value, transport::decode_success};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -10,47 +11,40 @@ use crate::client::{ClientError, WekanClient, decoding::decode_value, transport:
 pub struct BulkCreateCardInput {
     #[serde(
         default,
-        deserialize_with = "present",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub title: Option<Option<String>>,
     #[serde(
         default,
-        deserialize_with = "present",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub description: Option<Option<String>>,
     #[serde(
         default,
-        deserialize_with = "required_string",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub parent_id: Option<String>,
     #[serde(
         default,
-        deserialize_with = "required_string",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub swimlane_id: Option<String>,
     #[serde(
         default,
-        deserialize_with = "present",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub members: Option<Value>,
     #[serde(
         default,
-        deserialize_with = "present",
+        deserialize_with = "present_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub assignees: Option<Value>,
-}
-
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
-}
-fn required_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
 }
 
 #[derive(Debug, Serialize)]
@@ -65,9 +59,9 @@ pub struct BulkCreateCardsRequest {
 #[serde(deny_unknown_fields)]
 pub struct BulkCreateCardResponse {
     pub index: usize,
-    #[serde(default, rename = "_id", deserialize_with = "required_string")]
+    #[serde(default, rename = "_id", deserialize_with = "present_value")]
     pub card_id: Option<String>,
-    #[serde(default, deserialize_with = "required_string")]
+    #[serde(default, deserialize_with = "present_value")]
     pub error: Option<String>,
 }
 
@@ -112,6 +106,36 @@ pub enum BulkLabelsError {
         server_error: String,
         invalid_label_ids: Vec<String>,
     },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BulkCardUpdate {
+    pub card_id: String,
+    pub revision: crate::client::Revision,
+    #[serde(default, deserialize_with = "crate::client::decoding::object")]
+    pub fields: super::UpdateCardRequest,
+    #[serde(default, deserialize_with = "crate::client::decoding::objects")]
+    pub custom_fields: Vec<CustomFieldChange>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomFieldChange {
+    #[serde(rename = "_id")]
+    pub field_id: String,
+    pub value: Value,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct BulkUpdateItem {
+    pub card_id: String,
+    pub status: u16,
+    pub updated: bool,
+    pub reason: Option<String>,
+    pub code: Option<String>,
+    pub missing_fields: Option<Vec<super::MissingCardField>>,
 }
 
 fn protocol(message: &str) -> ClientError {
@@ -228,6 +252,42 @@ impl WekanClient {
                 .chain(result.not_found.iter().cloned()),
         )?;
         Ok(result)
+    }
+
+    pub async fn bulk_update_cards(
+        &self,
+        board: &str,
+        cards: &[BulkCardUpdate],
+        token: &SecretString,
+    ) -> Result<Vec<BulkUpdateItem>, ClientError> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Receipt {
+            results: Vec<BulkUpdateItem>,
+        }
+        let endpoint = self.bulk_card_endpoint(board, "bulk")?;
+        // Up to 500 edits can each report 100 unmet list entry requirements.
+        let bytes = self
+            .execute_success_request_with_limit(
+                self.http
+                    .put(endpoint)
+                    .header(ACCEPT, "application/json")
+                    .bearer_auth(token.expose_secret())
+                    .json(cards),
+                super::MAX_CARD_COLLECTION_RESPONSE_BYTES,
+            )
+            .await?;
+        let receipt: Receipt = decode_success(&bytes, "bulk card update", true)?;
+        if receipt.results.len() != cards.len()
+            || receipt.results.iter().zip(cards).any(|(item, card)| {
+                item.card_id != card.card_id || item.updated != (item.status == 200)
+            })
+        {
+            return Err(super::protocol_error(
+                "the bulk update receipt does not match the submitted cards".into(),
+            ));
+        }
+        Ok(receipt.results)
     }
 
     fn bulk_card_endpoint(&self, board: &str, action: &str) -> Result<reqwest::Url, ClientError> {

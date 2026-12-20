@@ -45,6 +45,8 @@ fn custom_field_cli_exposes_all_commands_and_exact_input_modes() {
         vec![
             "card",
             "set-custom-field",
+            "--revision",
+            "123",
             "c",
             "--list",
             "l",
@@ -83,6 +85,8 @@ fn custom_field_cli_exposes_all_commands_and_exact_input_modes() {
         parse(&[
             "card",
             "set-custom-field",
+            "--revision",
+            "123",
             "c",
             "--list",
             "l",
@@ -151,6 +155,8 @@ fn parser_rejects_conflicts_unknown_settings_and_missing_targeting() {
         vec![
             "card",
             "set-custom-field",
+            "--revision",
+            "123",
             "c",
             "--list",
             "l",

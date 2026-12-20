@@ -68,6 +68,26 @@ pub trait SecretInputProvider: Send + Sync {
     ) -> Result<LoginSecrets, crate::error::AppError>;
 }
 
+/// Read through EOF and remove exactly one final LF or CRLF for tokens and signing secrets.
+pub(crate) fn read_nonempty_secret(
+    input: &dyn SecretInputProvider,
+    empty_message: &'static str,
+) -> Result<SecretString, crate::error::AppError> {
+    let raw = input.read_raw_secret()?;
+    let value = raw.expose_secret();
+    let secret = match value
+        .strip_suffix("\r\n")
+        .or_else(|| value.strip_suffix('\n'))
+    {
+        Some(text) => SecretString::from(text.to_owned()),
+        None => raw,
+    };
+    if secret.expose_secret().is_empty() {
+        return Err(crate::error::AppError::invalid_input(empty_message));
+    }
+    Ok(secret)
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemSecretInputProvider;
 

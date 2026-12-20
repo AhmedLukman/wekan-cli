@@ -355,10 +355,10 @@ async fn verify_raw_upload_after_filename_normalization(
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_ATTACHMENT_E2E_URL"]
-async fn complete_attachment_flow_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_ATTACHMENT_E2E_URL"]
+async fn complete_attachment_flow_matches_wekan_v13_65() {
     let server = env::var("WEKAN_ATTACHMENT_E2E_URL")
-        .expect("set WEKAN_ATTACHMENT_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_ATTACHMENT_E2E_URL to an isolated Wekan v13.65 stack");
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -574,18 +574,42 @@ async fn complete_attachment_flow_matches_wekan_v13_28() {
     verify_legacy_member_listing(&app, &server, &board.board_id, nonce).await;
     verify_background_partial_failure(&app, &server, &board.board_id, directory.path(), nonce)
         .await;
-    for flags in [
-        vec![],
-        vec!["--swimlane-id", "nonexistent"],
-        vec!["--swimlane-id", "nonexistent", "--list", "nonexistent"],
-        vec![
-            "--swimlane-id",
-            "nonexistent",
-            "--list",
-            "nonexistent",
-            "--card",
-            "nonexistent",
-        ],
+    for (flags, scope, count) in [
+        (vec![], AttachmentScope::Board, 2),
+        (
+            vec!["--swimlane-id", "nonexistent"],
+            AttachmentScope::Swimlane,
+            0,
+        ),
+        (
+            vec!["--swimlane-id", "nonexistent", "--list", "nonexistent"],
+            AttachmentScope::List,
+            0,
+        ),
+        (
+            vec![
+                "--swimlane-id",
+                &board.default_swimlane_id,
+                "--list",
+                &list.list_id,
+                "--card",
+                &card.card_id,
+            ],
+            AttachmentScope::Card,
+            1,
+        ),
+        (
+            vec![
+                "--swimlane-id",
+                "nonexistent",
+                "--list",
+                &list.list_id,
+                "--card",
+                &card.card_id,
+            ],
+            AttachmentScope::Card,
+            0,
+        ),
     ] {
         let mut args = vec!["list", "--board", &board.board_id];
         args.extend(flags);
@@ -594,21 +618,43 @@ async fn complete_attachment_flow_matches_wekan_v13_28() {
         else {
             panic!("list")
         };
-        assert_eq!(collection.count, 2);
-        assert_eq!(collection.effective_scope, AttachmentScope::Board);
-        assert!(
-            collection
-                .attachments
-                .iter()
-                .any(|a| a.attachment_id == fs_id)
-        );
-        assert!(
-            collection
-                .attachments
-                .iter()
-                .any(|a| a.attachment_id == grid_id)
-        );
+        assert_eq!(collection.effective_scope, scope);
+        assert_eq!(collection.count, count);
+        assert_eq!(collection.attachments.len(), count as usize);
+        if count > 0 {
+            for id in [&fs_id, &grid_id].into_iter().take(count as usize) {
+                assert!(
+                    collection
+                        .attachments
+                        .iter()
+                        .any(|a| &a.attachment_id == id)
+                );
+            }
+        }
     }
+    let error = run(
+        &app,
+        &server,
+        OutputFormat::Json,
+        &[
+            "list",
+            "--board",
+            &board.board_id,
+            "--swimlane-id",
+            &board.default_swimlane_id,
+            "--list",
+            &list.list_id,
+            "--card",
+            "nonexistent",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.details().http_status, Some(404));
+    assert_eq!(
+        error.message(),
+        "the requested card was not found on this board"
+    );
     let background = run(
         &app,
         &server,

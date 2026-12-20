@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Read accounts with legal acceptances and inactivity timestamps, inactive directory members, imported Jira and Microsoft Lists boards, Jira remote links, comment delivery status and synced task and checklist metadata.
+- Preserve stored effort in custom-field searches and show counts, last comment time and effort in scoped card tables.
+- Support 18 additional admin CSV reports, scoped external exports and synchronized card IDs in exports and ZIP imports. Jira and OpenProject exports accept list settings, dropdown options and recurring cards. Missing personal export targets now identify the user.
+- Bind lists to a swimlane with `list update --swimlane-id`, moving cards when the binding changes, or remove the binding with `--clear-swimlane`.
+- Target Wekan v13.65 exclusively. Board, list, swimlane and card edits that check for concurrent changes now require `--revision` from the corresponding read.
+- Card listings include comment, attachment and checklist counts. Scoped attachment listings now return the requested scope. Checklist validation and partial bulk creation failures follow the new server responses.
+
+### Added
+
+- When a destination list rejects a card move, `card update` lists the missing fields and returns their IDs, label keys and names in JSON.
+- List board-wide cards and comments, fetch changes by timestamp, reply to comments, inspect card history, update assignee effort and edit multiple cards in one request. Bulk edits can clear descriptions, dates, members and assignees with JSON `null`.
+- Filter webhook deliveries by changed fields and set or remove a signing secret.
+- Warn ordinary members that Wekan can disable their account after a denied private attachment export or board label deletion.
+- List board member names and roles, delete board labels, set list widths, configure avatar display and domain invitations, and schedule and reorder checklists.
+- Import 21 additional source formats and download personal ZIP archives and administrator CSV reports.
+
+### Fixed
+
+- Export scoped Jira estimates without spent time, Kanboard lists with hard WIP limits and Taiga projects with WIP limits, epics and issues.
+- Export synced Scrum plans with provider settings and catalog hashes, and OpenProject boards with shared versions or cleared backlog positions.
+- Read and export synchronized cards with provider-managed members, Jira mappings and OpenProject time entries, plus checklist items linked to Basecamp, Businessmap, Fizzy and Focalboard.
+- Export Jira and OpenProject boards with filtered comments, reactions, descriptions and announcements. Preserve Jira watchers, cascading selections, planning records and Fixes links, and OpenProject schedules, story points, linked choices, file links and repository records.
+- Read and export cards with Jira history or Notion description hashes, boards with Jira component labels and checklist items linked to Planner.
+- Export Jira issue details and download Jira and OpenProject exports that contain worklogs.
+- Reject positional arrays in bulk card input before sending changes. Preserve individual outcomes for bulk edits with up to 64 MiB of results.
+- Identify the missing card when a scoped attachment listing returns HTTP 404.
+
 ## [3.0.0] - 2026-11-23
 
 Wekan v13.28 is the sole supported server version for this release.

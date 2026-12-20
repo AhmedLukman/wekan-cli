@@ -1,0 +1,18 @@
+{
+  "fizzyApi": true,
+  "board": {
+    "name": "Catalog board",
+    "title": "Catalog board",
+    "id": "1"
+  },
+  "columns": [],
+  "tasks": [
+    {
+      "id": "101",
+      "title": "Catalog card",
+      "name": "Catalog card",
+      "summary": "Catalog card",
+      "subject": "Catalog card"
+    }
+  ]
+}

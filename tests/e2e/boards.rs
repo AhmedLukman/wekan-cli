@@ -1,9 +1,9 @@
 use super::support::*;
 #[tokio::test]
-#[ignore = "destructive: requires a fresh isolated Wekan v13.28 stack and WEKAN_BOARD_E2E_URL"]
-async fn complete_board_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires a fresh isolated Wekan v13.65 stack and WEKAN_BOARD_E2E_URL"]
+async fn complete_board_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_BOARD_E2E_URL")
-        .expect("set WEKAN_BOARD_E2E_URL to a fresh isolated Wekan v13.28 server URL");
+        .expect("set WEKAN_BOARD_E2E_URL to a fresh isolated Wekan v13.65 server URL");
     let canonical_server = ServerUrl::parse(&server)
         .expect("the live-test Wekan URL must be valid")
         .as_str()

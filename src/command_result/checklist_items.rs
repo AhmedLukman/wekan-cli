@@ -3,6 +3,22 @@ use serde_json::Number;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ChecklistItemDetail {
+    pub planner_sync_source_key: Option<String>,
+    pub planner_sync_baseline: Option<crate::client::checklist_items::PlannerSyncBaseline>,
+    pub focalboard_sync_source_key: Option<String>,
+    pub focalboard_sync_baseline: Option<crate::client::checklist_items::PlannerSyncBaseline>,
+    pub fizzy_sync_source_key: Option<String>,
+    pub fizzy_sync_baseline: Option<crate::client::checklist_items::PlannerSyncBaseline>,
+    pub basecamp_sync_source_key: Option<String>,
+    pub basecamp_sync_baseline: Option<crate::client::checklist_items::DatedSyncBaseline>,
+    pub businessmap_sync_source_key: Option<String>,
+    pub businessmap_sync_baseline: Option<crate::client::checklist_items::DatedSyncBaseline>,
+    pub planka_remote_id: Option<String>,
+    pub planka_sync_title: Option<String>,
+    pub planka_sync_source_key: Option<String>,
+    pub planka_sync_sort: Option<Number>,
+    pub planka_create_started_at: Option<String>,
+    pub planka_sync_finished: Option<bool>,
     pub assignee_id: Option<String>,
     pub linked_card_id: Option<String>,
     pub due_at: Option<String>,

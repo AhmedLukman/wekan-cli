@@ -15,13 +15,13 @@ pub struct ListArgs {
     /// Wekan board ID.
     #[arg(long = "board", value_parser = super::identifier)]
     pub board_id: String,
-    /// Requested swimlane ID; requires --board. Ignored by pinned Wekan.
+    /// Requested swimlane ID; requires --board.
     #[arg(long, value_parser = super::identifier)]
     pub swimlane_id: Option<String>,
-    /// Requested list ID; requires --swimlane-id. Ignored by pinned Wekan.
+    /// Requested list ID; requires --swimlane-id.
     #[arg(long = "list", requires = "swimlane_id", value_parser = super::identifier)]
     pub list_id: Option<String>,
-    /// Requested card ID; requires --list. Ignored by pinned Wekan.
+    /// Requested card ID; requires --list.
     #[arg(long = "card", requires = "list_id", value_parser = super::identifier)]
     pub card_id: Option<String>,
 }
@@ -47,7 +47,7 @@ pub(super) async fn execute(
                 e,
                 &Redactor::with_secret(context.record().token()),
                 "attachment collection",
-                "the attachment board was not found",
+                "the requested card was not found on this board",
             )
         })?;
     let requested_scope = if a.card_id.is_some() {
@@ -59,6 +59,16 @@ pub(super) async fn execute(
     } else {
         AttachmentScope::Board
     };
+    // Wekan treats the literal path component "null" as an omitted selector.
+    let effective_scope = if a.card_id.as_deref().is_some_and(|id| id != "null") {
+        AttachmentScope::Card
+    } else if a.list_id.as_deref().is_some_and(|id| id != "null") {
+        AttachmentScope::List
+    } else if a.swimlane_id.as_deref().is_some_and(|id| id != "null") {
+        AttachmentScope::Swimlane
+    } else {
+        AttachmentScope::Board
+    };
     Ok(CommandSuccess::AttachmentList(
         AttachmentCollectionSuccess {
             board_id: a.board_id,
@@ -66,7 +76,7 @@ pub(super) async fn execute(
             list_id: a.list_id,
             card_id: a.card_id,
             requested_scope,
-            effective_scope: AttachmentScope::Board,
+            effective_scope,
             count: response.count,
             attachments: response.attachments,
         },

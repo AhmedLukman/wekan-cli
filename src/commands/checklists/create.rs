@@ -1,6 +1,6 @@
 use clap::Args;
 
-use super::non_empty;
+use super::{deadline, non_empty};
 use crate::{
     client::{ChecklistItemsInput, CreateChecklistRequest, WekanClientFactory},
     command_result::{ChecklistCreateSuccess, CommandSuccess},
@@ -15,6 +15,15 @@ use crate::{
 #[derive(Debug, Args)]
 #[command(next_help_heading = "Fields")]
 pub struct CreateArgs {
+    /// Start date and time, including the timezone.
+    #[arg(long, value_parser = deadline)]
+    start_at: Option<String>,
+    /// Sort position. Lower values come first.
+    #[arg(long, allow_negative_numbers = true)]
+    sort: Option<serde_json::Number>,
+    /// Due date and time, including the timezone.
+    #[arg(long, value_parser = deadline)]
+    due_at: Option<String>,
     /// Wekan board ID.
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
@@ -42,6 +51,9 @@ pub(super) async fn execute(
     credential_store: &dyn CredentialStore,
 ) -> Result<CommandSuccess, AppError> {
     let request = CreateChecklistRequest {
+        sort: args.sort,
+        start_at: args.start_at,
+        due_at: args.due_at,
         title: args.title,
         items: args.items.or_else(|| {
             (!args.item_titles.is_empty()).then_some(ChecklistItemsInput::Array(args.item_titles))

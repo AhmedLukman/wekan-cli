@@ -1,11 +1,11 @@
 use reqwest::header::ACCEPT;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{BoardSummary, ClientError, WekanClient, validate_board_summaries};
 use crate::client::transport::decode_success;
 
-/// Named roles take precedence over individual flags in Wekan v13.28.
+/// Named roles take precedence over individual flags in Wekan v13.65.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardMemberPermissions {
@@ -41,7 +41,39 @@ struct RemoveRequest {
     action: &'static str,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DirectoryMember {
+    pub user_id: String,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub username: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub fullname: Option<String>,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub initials: Option<String>,
+    pub is_active: bool,
+    #[serde(deserialize_with = "crate::client::metadata::required_nullable")]
+    pub role: Option<String>,
+}
+
 impl WekanClient {
+    pub async fn board_member_directory(
+        &self,
+        board: &str,
+        token: &SecretString,
+    ) -> Result<Vec<DirectoryMember>, ClientError> {
+        validate_id(board)?;
+        let bytes = self
+            .execute_success_request(
+                self.http
+                    .get(self.board_endpoint(board, Some("members"))?)
+                    .header(ACCEPT, "application/json")
+                    .bearer_auth(token.expose_secret()),
+            )
+            .await?;
+        decode_success(&bytes, "board member directory", true)
+    }
+
     pub async fn add_board_member(
         &self,
         board: &str,

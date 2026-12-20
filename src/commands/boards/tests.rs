@@ -148,7 +148,7 @@ async fn membership_commands_render_full_records() {
         (
             vec!["member", "list", "--board", "b"],
             "/api/boards/b",
-            json!({"_id":"b","title":"Board","members":[{"userId":"u\u{1b}[31m","isAdmin":false,"isActive":false,"isReadOnly":true}]}),
+            json!({"revision":"123","_id":"b","title":"Board","members":[{"userId":"u\u{1b}[31m","isAdmin":false,"isActive":false,"isReadOnly":true}]}),
             None,
         ),
         (
@@ -242,7 +242,7 @@ async fn membership_errors_retain_strict_decoding_and_error_details() {
     for (args, response, expected) in [
         (
             vec!["member", "list", "--board", "b"],
-            json!({"_id":"b","title":"Board","members":[{"userId":"u","isAdmin":true,"isActive":true,"unmapped":"secret"}]}),
+            json!({"revision":"123","_id":"b","title":"Board","members":[{"userId":"u","isAdmin":true,"isActive":true,"unmapped":"secret"}]}),
             ErrorCode::ProtocolError,
         ),
         (
@@ -299,6 +299,8 @@ fn rename_rejects_a_whitespace_only_title() {
         "https://wekan.example",
         "board",
         "rename",
+        "--revision",
+        "123",
         "board-1",
         "--title",
         "   ",
@@ -341,7 +343,14 @@ fn parser_exposes_the_board_lifecycle_and_validates_inputs() {
             "--color",
             "cleanlight",
         ],
-        vec!["rename", "board-1", "--title", "Renamed"],
+        vec![
+            "rename",
+            "--revision",
+            "123",
+            "board-1",
+            "--title",
+            "Renamed",
+        ],
         vec!["delete", "board-1", "--yes"],
     ] {
         board_command(&arguments);
@@ -489,7 +498,8 @@ async fn count_get_and_rename_return_typed_results() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board/1",
+            "revision":"123","_id": "board/1",
+            "assigneeEffortSettings": {"enabled":true,"writers":"self","unit":"hours"},
             "title": "Board",
             "slug": "board",
             "createdAt": "2026-08-28T00:00:00.000Z",
@@ -541,9 +551,20 @@ async fn count_get_and_rename_return_typed_results() {
         board.created_at.as_deref(),
         Some("2026-08-28T00:00:00.000Z")
     );
+    assert_eq!(
+        serde_json::to_value(&board).unwrap()["assignee_effort_settings"],
+        json!({"enabled":true,"writers":"self","unit":"hours"})
+    );
 
     let CommandSuccess::BoardRenamed(renamed) = dispatch(
-        board_command(&["rename", "board/1", "--title", "  Renamed  "]),
+        board_command(&[
+            "rename",
+            "--revision",
+            "123",
+            "board/1",
+            "--title",
+            "  Renamed  ",
+        ]),
         &factory(&server),
         &store,
         &confirmation,
@@ -562,7 +583,7 @@ async fn get_rejects_unmapped_response_fields() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board-1",
+            "revision":"123","_id": "board-1",
             "title": "Board",
             "members": [{
                 "userId": "user-1",
@@ -587,7 +608,7 @@ async fn get_rejects_unmapped_response_fields() {
 }
 
 #[tokio::test]
-async fn get_maps_wekan_v12_57_embedded_404_to_not_found() {
+async fn get_maps_wekan_v13_65_embedded_404_to_not_found() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/boards/missing-board"))
@@ -627,6 +648,42 @@ async fn get_maps_wekan_v12_57_embedded_404_to_not_found() {
             .get("outcome_unknown")
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn declining_label_deletion_leaves_the_board_untouched() {
+    let server = MockServer::start().await;
+    let store = FakeCredentialStore::authenticated(&server);
+    let confirmation = FakeConfirmationProvider::declining();
+    let result = dispatch(
+        board_command(&[
+            "label",
+            "delete",
+            "label-1",
+            "--board",
+            "board-1",
+            "--revision",
+            "123",
+        ]),
+        &factory(&server),
+        &store,
+        &confirmation,
+    )
+    .await
+    .unwrap();
+
+    let operation = DestructiveOperation::BoardLabelDelete;
+    assert_eq!(
+        result,
+        CommandSuccess::Cancelled(crate::command_result::CancellationSuccess::new(operation))
+    );
+    let requests = confirmation.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].operation(), operation);
+    assert!(requests[0].prompt().contains("label-1"));
+    assert!(requests[0].prompt().contains("disable your account"));
+    assert!(requests[0].prompt().contains("board-1"));
+    assert!(server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -681,44 +738,57 @@ async fn delete_confirms_before_http_and_verifies_the_returned_id() {
 
 #[tokio::test]
 async fn delete_rejects_a_replaced_credential_before_confirmation_or_http() {
-    let server = MockServer::start().await;
-    Mock::given(method("DELETE"))
-        .and(path("/api/boards/board-1"))
-        .respond_with(ResponseTemplate::new(200))
-        .expect(0)
-        .mount(&server)
-        .await;
-    let store = FakeCredentialStore::authenticated(&server);
-    let replacement = CredentialRecord::new(
-        format!("{}/", server.uri()),
-        "user-2".to_owned(),
-        SecretString::from("replacement-token".to_owned()),
-        OffsetDateTime::now_utc() + Duration::hours(1),
-    );
-    store.replace_on_next_lock(replacement.clone());
-    let confirmation = FakeConfirmationProvider::accepting();
+    for args in [
+        &["delete", "board-1"][..],
+        &[
+            "label",
+            "delete",
+            "label-1",
+            "--board",
+            "board-1",
+            "--revision",
+            "123",
+        ],
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let store = FakeCredentialStore::authenticated(&server);
+        let replacement = CredentialRecord::new(
+            format!("{}/", server.uri()),
+            "user-2".to_owned(),
+            SecretString::from("replacement-token".to_owned()),
+            OffsetDateTime::now_utc() + Duration::hours(1),
+        );
+        store.replace_on_next_lock(replacement.clone());
+        let confirmation = FakeConfirmationProvider::accepting();
 
-    let error = dispatch(
-        board_command(&["delete", "board-1"]),
-        &factory(&server),
-        &store,
-        &confirmation,
-    )
-    .await
-    .unwrap_err();
+        let error = dispatch(
+            board_command(args),
+            &factory(&server),
+            &store,
+            &confirmation,
+        )
+        .await
+        .unwrap_err();
 
-    assert_eq!(error.code(), ErrorCode::CredentialStoreFailed);
-    assert_eq!(error.details().credential_stored, Some(true));
-    assert!(confirmation.requests().is_empty());
-    assert_eq!(store.lock_count.load(Ordering::SeqCst), 1);
-    assert!(
-        store
-            .record
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|record| record.matches(&replacement))
-    );
+        assert_eq!(error.code(), ErrorCode::CredentialStoreFailed);
+        assert_eq!(error.details().credential_stored, Some(true));
+        assert!(confirmation.requests().is_empty());
+        assert_eq!(store.lock_count.load(Ordering::SeqCst), 1);
+        assert!(
+            store
+                .record
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|record| record.matches(&replacement))
+        );
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -757,7 +827,14 @@ async fn ambiguous_mutation_failures_report_error_details() {
         .mount(&server)
         .await;
     let error = dispatch(
-        board_command(&["rename", "board-1", "--title", "Renamed"]),
+        board_command(&[
+            "rename",
+            "--revision",
+            "123",
+            "board-1",
+            "--title",
+            "Renamed",
+        ]),
         &factory(&server),
         &store,
         &FakeConfirmationProvider::accepting(),

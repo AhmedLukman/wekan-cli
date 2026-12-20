@@ -1,0 +1,74 @@
+{
+  "_links": {
+    "self": {
+      "title": "Inspect"
+    }
+  },
+  "wekanLists": [
+    "Todo"
+  ],
+  "wekanBoardTheme": {
+    "color": "belize"
+  },
+  "wekanSwimlanes": [
+    "Default"
+  ],
+  "_embedded": {
+    "elements": [
+      {
+        "id": 1,
+        "subject": "Alpha",
+        "description": {
+          "raw": ""
+        },
+        "wekanDueComplete": false,
+        "wekanChecklists": [
+          {
+            "title": "Check",
+            "items": [
+              {
+                "title": "hi",
+                "done": false
+              }
+            ]
+          }
+        ],
+        "wekanSwimlane": "Default",
+        "createdAt": "2026-12-17T07:18:51.889Z",
+        "updatedAt": "2026-12-17T07:18:51.889Z",
+        "spentTime": "PT0H",
+        "_links": {
+          "status": {
+            "title": "Todo"
+          },
+          "author": {
+            "title": "cliinspect3167e06426"
+          }
+        },
+        "_embedded": {
+          "activities": [
+            {
+              "_type": "Activity::Comment",
+              "comment": {
+                "raw": "Sample note"
+              },
+              "createdAt": "2026-12-17T07:18:58.487Z",
+              "_links": {
+                "user": {
+                  "title": "cliinspect3167e06426"
+                }
+              },
+              "wekanCommentId": "1"
+            }
+          ]
+        },
+        "wekanAttachments": [
+          {
+            "name": "fixture.bin",
+            "type": "application/octet-stream"
+          }
+        ]
+      }
+    ]
+  }
+}

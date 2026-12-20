@@ -1,5 +1,6 @@
 pub mod attachment_settings;
 pub mod domains;
+mod export;
 mod features;
 mod input;
 mod login_providers;
@@ -24,6 +25,8 @@ pub struct AdminArgs {
 }
 #[derive(Debug, Subcommand)]
 pub enum AdminCommand {
+    /// Download an administrator report as CSV (site admin).
+    Export(export::ExportArgs),
     /// Inspect and configure OAuth login providers (site admin).
     OauthProvider(login_providers::OauthProviderArgs),
     /// Configure email-code sign-in (site admin).
@@ -49,6 +52,7 @@ pub(crate) async fn dispatch(
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     match command {
+        AdminCommand::Export(args) => export::execute(args, factory, store).await,
         AdminCommand::OauthProvider(args) => {
             login_providers::oauth(args.command, factory, store, secrets).await
         }

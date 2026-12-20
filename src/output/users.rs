@@ -94,6 +94,8 @@ pub(super) fn render_user_detail(data: &UserDetail) -> String {
         "password_change_required",
         "inactivity_clock_start",
         "login_disabled_reason",
+        "login_disabled_at",
+        "legal_acceptances",
         "anonymized",
         "anonymized_at",
         "passkeys",

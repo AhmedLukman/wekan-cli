@@ -2,12 +2,14 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     client::{WekanClient, WekanClientFactory},
-    credentials::{CredentialRecord, CredentialStore, CredentialTarget},
+    credentials::{CredentialMutation, CredentialRecord, CredentialStore, CredentialTarget},
     error::{AppError, ErrorCode, ErrorDetails},
     exit_code::StableExitCode,
 };
 
-use super::credential_ops::{credential_target, map_credential_load_error, preflight_credentials};
+use super::credential_ops::{
+    credential_target, lock_credential_mutation, map_credential_load_error, preflight_credentials,
+};
 
 pub(crate) struct AuthenticatedContext {
     client: WekanClient,
@@ -75,6 +77,38 @@ impl AuthenticatedContext {
             record,
             token_expires,
         })
+    }
+
+    /// Keep the selected credential unchanged from confirmation through deletion.
+    pub(crate) fn guard_deletion<'a>(
+        &self,
+        credential_store: &'a dyn CredentialStore,
+        operation: &str,
+    ) -> Result<Box<dyn CredentialMutation + Send + 'a>, AppError> {
+        let credential_mutation =
+            lock_credential_mutation(credential_store, self.credential_target())?;
+        let guarded_record = credential_mutation
+            .load()
+            .map_err(map_credential_load_error)?
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::CredentialNotFound,
+                    "the credential used to prepare this request is no longer stored",
+                    StableExitCode::Credential,
+                )
+            })?;
+        if !guarded_record.matches(self.record()) {
+            let message = format!(
+                "the stored credential changed while preparing {operation}; no HTTP request was sent"
+            );
+            return Err(AppError::new(
+                ErrorCode::CredentialStoreFailed,
+                message,
+                StableExitCode::Credential,
+            )
+            .with_credential_stored(true));
+        }
+        Ok(credential_mutation)
     }
 
     pub(crate) const fn client(&self) -> &WekanClient {

@@ -31,35 +31,25 @@ impl Target<'_> {
     }
 }
 
-fn assert_stored_token(integration: &str, expected: Option<&str>) {
-    // Integration reads deliberately exclude token. Inspect only this fixture;
-    // never print the stored value, including on assertion failure.
-    let condition = expected.map_or_else(
-        || "d.token === undefined".to_owned(),
-        |token| format!("d.token === {}", json!(token)),
+fn assert_stored_secret(integration: &str, field: &str, expected: Option<&str>) {
+    // The read projection always omits both fields. Return only a boolean.
+    let result = attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const d=db.getSiblingDB('wekan').integrations.findOne({_id:p.id});
+        print(JSON.stringify({matches:!!d && (p.expected===null ? !Object.hasOwn(d,p.field) : d[p.field]===p.expected)}));
+    "#,
+        &json!({"id":integration,"field":field,"expected":expected}),
     );
-    let script = format!(
-        "const d=db.getSiblingDB('wekan').integrations.findOne({{_id:{}}});if(!d||!({condition}))throw new Error('integration token did not match expected state');",
-        json!(integration)
-    );
-    let result = Command::new("docker")
-        .args([
-            "compose", "exec", "-T", "mongodb", "mongosh", "--quiet", "--eval", &script,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
+    assert_eq!(result["matches"], true, "unexpected stored {field} state");
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_INTEGRATION_E2E_URL"]
-async fn complete_integration_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_INTEGRATION_E2E_URL"]
+async fn complete_integration_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_INTEGRATION_E2E_URL")
-        .expect("set WEKAN_INTEGRATION_E2E_URL to an isolated Wekan v13.28 stack");
+        .expect("set WEKAN_INTEGRATION_E2E_URL to an isolated Wekan v13.65 stack");
     let canonical = ServerUrl::parse(&server).unwrap().as_str().to_owned();
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -153,7 +143,14 @@ async fn complete_integration_lifecycle_matches_wekan_v13_28() {
     );
     // Literal public IP avoids a DNS dependency. URL validation never sends HTTP.
     let created = base
-        .command(&["create", "--url", "https://8.8.8.8/wekan-cli-test"])
+        .command(&[
+            "create",
+            "--url",
+            "https://8.8.8.8/wekan-cli-test",
+            "--changed-field",
+            "dates",
+            "--signing-secret-stdin",
+        ])
         .await
         .unwrap();
     let integration = created["integration_id"].as_str().unwrap();
@@ -169,7 +166,90 @@ async fn complete_integration_lifecycle_matches_wekan_v13_28() {
     assert_eq!(defaults["user_id"], user_id);
     assert_eq!(defaults["board_id"], board);
     assert!(defaults.get("token").is_none());
-    assert_stored_token(integration, None);
+    assert_eq!(defaults["changed_fields"], json!(["dates"]));
+    assert!(defaults.get("signing_secret").is_none());
+    assert_stored_secret(integration, "signingSecret", Some(&password));
+    target
+        .command(&["update", integration, "--changed-field", "members"])
+        .await
+        .unwrap();
+    assert_stored_secret(integration, "signingSecret", Some(&password));
+    target
+        .command(&[
+            "update",
+            integration,
+            "--changed-field",
+            "members",
+            "--changed-field",
+            "listId",
+            "--clear-signing-secret",
+        ])
+        .await
+        .unwrap();
+    assert_stored_secret(integration, "signingSecret", None);
+    // Exercise the raw stdin boundary with a separate input provider for each update.
+    for (input, expected) in [("  test-key  ", Some("test-key")), ("   ", None)] {
+        let store = CapturingStore::default();
+        *store.credential.lock().unwrap() =
+            app.credential_store().credential.lock().unwrap().clone();
+        let writer = App::with_profile_store(
+            ServerSelection::new(Some(server.clone()), Some("default".into()), false),
+            store,
+            FixedPassword(SecretString::from(input.to_owned())),
+            FileProfileStore::at(directory.path().to_owned()),
+        );
+        if expected.is_some() {
+            let created = run(
+                &writer,
+                &server,
+                &[
+                    "integration",
+                    "create",
+                    "--board",
+                    &foreign,
+                    "--url",
+                    "https://8.8.8.8/wekan-cli-test",
+                    "--signing-secret-stdin",
+                ],
+            )
+            .await
+            .unwrap();
+            let id = created["integration_id"].as_str().unwrap();
+            assert_stored_secret(id, "signingSecret", expected);
+            run(
+                &writer,
+                &server,
+                &["integration", "delete", id, "--board", &foreign, "--yes"],
+            )
+            .await
+            .unwrap();
+        }
+        run(
+            &writer,
+            &server,
+            &[
+                "integration",
+                "update",
+                integration,
+                "--board",
+                &board,
+                "--signing-secret-stdin",
+            ],
+        )
+        .await
+        .unwrap();
+        assert_stored_secret(integration, "signingSecret", expected);
+    }
+    assert_eq!(
+        target.detail().await["changed_fields"],
+        json!(["members", "listId"])
+    );
+    target
+        .command(&["update", integration, "--clear-changed-fields"])
+        .await
+        .unwrap();
+    assert_eq!(target.detail().await["changed_fields"], json!([]));
+    assert_stored_secret(integration, "token", None);
     assert!(defaults["notification_delivery"].is_null());
     assert!(defaults["mattermost_direct_messages"].is_null());
     assert!(defaults["bot"].is_null());
@@ -248,7 +328,7 @@ async fn complete_integration_lifecycle_matches_wekan_v13_28() {
         json!(["createCard", "createCard", "future-event"])
     );
     assert!(detail.get("token").is_none());
-    assert_stored_token(integration, Some(&password));
+    assert_stored_secret(integration, "token", Some(&password));
     let added = target
         .command(&[
             "activity",
@@ -300,7 +380,7 @@ async fn complete_integration_lifecycle_matches_wekan_v13_28() {
     let cleared = target.detail().await;
     assert_eq!(cleared["activities"], json!([]));
     assert_eq!(cleared["title"], Value::Null);
-    assert_stored_token(integration, None);
+    assert_stored_secret(integration, "token", None);
     target
         .command(&["update", integration, "--activity", "all"])
         .await

@@ -328,11 +328,11 @@ async fn item_creation_keeps_numeric_and_explicit_null_sort_distinct_from_omissi
 async fn checklist_detail_output_maps_all_metadata_and_escapes_nested_terminal_controls() {
     let server = MockServer::start().await;
     Mock::given(method("GET")).respond_with(ResponseTemplate::new(200).set_body_json(json!({
-        "_id":"checklist-1","cardId":"card-1","boardId":"board-1","title":"Title\n\u{1b}",
+        "_id":"checklist-1","cardId":"card-1","boardId":"board-1","startAt":null,"dueAt":null,"title":"Title\n\u{1b}",
         "sort":1.5,"createdAt":"2030-01-01T00:00:00Z","modifiedAt":"2030-01-01T00:00:00Z",
         "finishedAt":"+010000-01-01T00:00:00.000Z","hideCheckedChecklistItems":false,
         "hideAllChecklistItems":true,"showChecklistAtMinicard":false,
-        "items":[{"_id":"second","title":"Nested\u{1b}","isFinished":true},{"_id":"first","title":"First","isFinished":false}]
+        "items":[{"_id":"second","dueAt":null,"title":"Nested\u{1b}","isFinished":true},{"_id":"first","title":"First","isFinished":false,"dueAt":null}]
     }))).mount(&server).await;
     let result = dispatch(
         command(
@@ -378,7 +378,7 @@ async fn both_detail_commands_preserve_optional_creator_ids_in_human_and_json_ou
                 (
                     "checklist-1",
                     "/api/boards/board-1/cards/card-1/checklists/checklist-1",
-                    json!({"_id":"checklist-1","cardId":"card-1","boardId":"board-1",
+                    json!({"_id":"checklist-1","cardId":"card-1","boardId":"board-1","startAt":null,"dueAt":null,
                         "title":"Release","sort":0,"createdAt":"2030-01-01T00:00:00Z",
                         "modifiedAt":"2030-01-01T00:00:00Z","items":[]}),
                 )

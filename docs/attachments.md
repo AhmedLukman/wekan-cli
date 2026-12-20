@@ -1,7 +1,7 @@
 # Attachments and file transfers
 
 The `attachment` family covers metadata, transfer, and recovery operations in the
-corrected Wekan v13.28 contract. The separate
+corrected Wekan v13.65 contract. The separate
 [`board attachment list`](boards.md#attachment-links) command exposes the legacy
 board link projection, including backgrounds. Commands require a selected profile and a stored,
 unexpired credential. Global options are `--profile`, `--server`, `--output`,
@@ -30,11 +30,13 @@ because URL normalization cannot preserve those path segments.
 
 ## Pinned server behavior
 
-Wekan v13.28 registers the board-only list prefix before the deeper paths. Every
-listing returns all board attachments, including requests with nonexistent deeper
-selectors. The CLI retains those results and reports `effective_scope: "board"`;
-`requested_scope` is `board`, `swimlane`, `list`, or `card`. Human output warns
-when deeper selectors were supplied. It does not emulate filtering.
+Wekan filters the collection by the supplied board, swimlane, list and card.
+`requested_scope` reflects the deepest selector in the request. Wekan treats
+the literal value `null` as an omitted swimlane, list or card, so
+`effective_scope` can be broader. A card listing excludes board backgrounds.
+If the card is missing or belongs to another board, the CLI identifies the
+card in the HTTP 404 error. An unmatched swimlane or list can return an
+empty collection.
 
 JSON uploads encode card files as base64. Copy and move accept JSON and return
 attachment receipts. `--transport raw` sends the original bytes with query
@@ -51,7 +53,7 @@ fails. The board keeps its previous background. Retrying can create another
 file. Actual authentication failures return `authentication_rejected`.
 Long upload filenames may be normalized on the server. The validator uses the
 normalized path and downloads preserve the original file bytes.
-See the [pinned route implementation](https://github.com/wekan/wekan/blob/v13.28/server/routes/attachmentApi.js).
+See the [pinned route implementation](https://github.com/wekan/wekan/blob/v13.65/server/routes/attachmentApi.js).
 
 ## Upload contents
 
@@ -131,11 +133,15 @@ Uploads, copy, move, background changes, and local `--overwrite` do not require
 an additional confirmation. Mutations are never automatically retried. Transport,
 protocol, and ambiguous server failures retain the existing outcome diagnostics.
 
+**Account lockout risk on private boards.** In Wekan v13.65, an ordinary member
+using `attachment export` with the default Bearer authentication can receive
+HTTP 403 and have their login disabled. See [export authentication](exports.md#authentication-and-timeouts)
+before exporting a private attachment.
+
 `attachment export` writes native attachment JSON through the shared
 [export interface](exports.md). Its `file` field contains base64 data or `null`.
-Wekan v13.28's exporter reads a filesystem path; a GridFS-only attachment can
-export `file: null` even when its normal download succeeds. Inspect that field
-before treating the saved JSON as a backup of the bytes. A missing attachment
+Wekan exports GridFS file bytes as base64 just as it does for local files.
+A missing attachment
 exports `{}`.
 Legacy board-attachment listing and administrator storage settings use separate
 operations.

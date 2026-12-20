@@ -265,9 +265,27 @@ pub struct CurrentUserBoard {
     pub is_read_assigned_only: Option<bool>,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegalAcceptance {
+    pub version: std::num::NonZeroU64,
+    #[serde(deserialize_with = "channels::date")]
+    pub at: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegalAcceptances {
+    pub terms: Option<LegalAcceptance>,
+    pub privacy: Option<LegalAcceptance>,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct UserRecord {
+    pub legal_acceptances: Option<LegalAcceptances>,
+    #[serde(default, deserialize_with = "channels::optional_date")]
+    pub login_disabled_at: Option<String>,
     pub feature_profile_id: Option<String>,
     pub password_change_required: Option<bool>,
     pub passkeys: Option<Vec<crate::client::users::channels::Passkey>>,

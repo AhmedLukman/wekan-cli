@@ -2,12 +2,27 @@ use super::formatting::{escape_terminal_controls, render_named_value_complete, r
 use crate::command_result::{
     CardArchiveSuccess, CardCollectionSuccess, CardCreateSuccess, CardCustomFieldQuerySuccess,
     CardCustomFieldSetSuccess, CardDeleteSuccess, CardDetail, CardRestoreSuccess,
-    CardUpdateSuccess,
+    CardUpdateSuccess, MissingCardField,
 };
+
+pub(super) fn render_missing_fields(fields: &[MissingCardField]) -> String {
+    fields
+        .iter()
+        .map(|field| {
+            let id = escape_terminal_controls(&field.id);
+            match &field.name {
+                Some(name) => format!("Missing field: {id} ({})", escape_terminal_controls(name)),
+                None => format!("Missing field: {id}"),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 pub(super) fn render_batch(batch: &crate::command_result::CardBatchResult) -> String {
     use crate::command_result::CardBatchResult;
     match batch {
+        CardBatchResult::CardBulkUpdate(data) => render_object(data),
         CardBatchResult::CardBulkCreate(data) => format!(
             "Bulk card creation: {} created, {} failed.\n{}",
             data.results
@@ -53,11 +68,11 @@ pub(super) fn render_card_collection(data: &CardCollectionSuccess) -> String {
         );
     }
     let mut lines = vec![
-        "ID  TITLE  DESCRIPTION  SWIMLANE  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS".to_owned(),
+        "ID  TITLE  DESCRIPTION  SWIMLANE  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS  COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT".to_owned(),
     ];
     lines.extend(data.cards.iter().map(|card| {
         format!(
-            "{}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}",
+            "{}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}",
             escape_terminal_controls(&card.card_id),
             escape_terminal_controls(card.title.as_deref().unwrap_or("")),
             escape_terminal_controls(card.description.as_deref().unwrap_or("")),
@@ -77,6 +92,12 @@ pub(super) fn render_card_collection(data: &CardCollectionSuccess) -> String {
             escape_terminal_controls(&projection_column(&card.label_ids)),
             escape_terminal_controls(&projection_column(&card.members)),
             escape_terminal_controls(&projection_column(&card.custom_fields)),
+            card.comments_count,
+            escape_terminal_controls(card.last_comment_at.as_deref().unwrap_or("")),
+            card.checklist_items_total,
+            card.checklist_items_finished,
+            card.attachments_count,
+            escape_terminal_controls(&projection_column(&card.assignee_effort)),
         )
     }));
     lines.join("\n")
@@ -109,7 +130,7 @@ pub(super) fn render_swimlane_cards(
         );
     }
     let mut lines =
-        vec!["ID  TITLE  DESCRIPTION  LIST  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS".to_owned()];
+        vec!["ID  TITLE  DESCRIPTION  LIST  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS  COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT".to_owned()];
     for card in &data.cards {
         let assignees = card
             .assignees
@@ -143,6 +164,12 @@ pub(super) fn render_swimlane_cards(
                 projection_column(&card.label_ids),
                 projection_column(&card.members),
                 projection_column(&card.custom_fields),
+                card.comments_count.to_string(),
+                card.last_comment_at.clone().unwrap_or_default(),
+                card.checklist_items_total.to_string(),
+                card.checklist_items_finished.to_string(),
+                card.attachments_count.to_string(),
+                projection_column(&card.assignee_effort),
             ]
             .iter()
             .map(|v| escape_terminal_controls(v))
@@ -153,7 +180,7 @@ pub(super) fn render_swimlane_cards(
     lines.join("\n")
 }
 
-pub(super) fn render_card_detail(data: &CardDetail) -> String {
+pub(super) fn render_card_detail<E: serde::Serialize>(data: &CardDetail<E>) -> String {
     let value = serde_json::to_value(data).expect("card documents are always serializable");
     let serde_json::Value::Object(mut fields) = value else {
         unreachable!("card documents serialize as objects")

@@ -13,6 +13,12 @@ pub struct ChecklistItemSummary {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct ChecklistDetail {
+    pub planka_remote_id: Option<String>,
+    pub planka_sync_title: Option<String>,
+    pub planka_sync_source_key: Option<String>,
+    pub planka_sync_sort: Option<Number>,
+    pub planka_create_started_at: Option<String>,
+    pub start_at: Option<String>,
     pub last_reset_at: Option<String>,
     pub reset_interval: Option<String>,
     pub due_at: Option<String>,

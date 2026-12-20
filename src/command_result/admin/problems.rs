@@ -42,7 +42,29 @@ impl From<wire::DetectedProblem> for DetectedProblem {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct ProblemSummary {
+    pub bleed: String,
+    pub source: String,
+    pub count: u64,
+    pub at: Option<String>,
+    pub who: String,
+}
+
+impl From<wire::ProblemSummary> for ProblemSummary {
+    fn from(problem: wire::ProblemSummary) -> Self {
+        Self {
+            bleed: problem.bleed,
+            source: problem.source,
+            count: problem.count,
+            at: problem.at,
+            who: problem.who,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct NewProblemCount {
+    pub top: Vec<ProblemSummary>,
     pub stream: String,
     pub count: u64,
 }
@@ -51,6 +73,7 @@ impl From<wire::NewProblemCount> for NewProblemCount {
     fn from(problem: wire::NewProblemCount) -> Self {
         Self {
             stream: problem.stream,
+            top: problem.top.into_iter().map(Into::into).collect(),
             count: problem.count,
         }
     }
@@ -240,7 +263,9 @@ mod tests {
                 {"id":"p1","severity":"warning","title":"Fractional","detail":"Details","count":1.5},
                 {"id":"p2","severity":"info","title":"Uncounted","detail":"Details"}
             ],
-            "newProblems":[{"stream":"integrity","count":0}],
+            "newProblems":[{"stream":"integrity","count":2,"top":[
+                {"bleed":"check","source":"audit","count":2,"who":"admin"}
+            ]}],
             "streams":["integrity"]
         }))
         .unwrap();
@@ -254,7 +279,9 @@ mod tests {
                     {"id":"p1","severity":"warning","title":"Fractional","detail":"Details","count":1.5},
                     {"id":"p2","severity":"info","title":"Uncounted","detail":"Details","count":null}
                 ],
-                "new_problems":[{"stream":"integrity","count":0}],
+                "new_problems":[{"stream":"integrity","count":2,"top":[
+                    {"bleed":"check","source":"audit","count":2,"at":null,"who":"admin"}
+                ]}],
                 "streams":["integrity"]
             })
         );

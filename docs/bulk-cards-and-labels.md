@@ -1,6 +1,6 @@
 # Bulk cards and labels
 
-These commands use Wekan v13.28's native batch endpoints. Each batch sends one
+These commands use Wekan v13.65's native batch endpoints. Each batch sends one
 request containing 1–500 cards; larger inputs fail locally. All commands support
 the standard global options and human/JSON output.
 
@@ -23,7 +23,7 @@ Files and stdin contain a UTF-8 JSON array, not a request wrapper:
 ]
 ```
 
-Supported properties are `title`, `description`, `parentId`, `swimlaneId`,
+Each card must be a JSON object. Supported properties are `title`, `description`, `parentId`, `swimlaneId`,
 `members`, and `assignees`. Unknown properties and invalid field types fail
 before HTTP. Omitted title defaults to an empty string; explicit null titles
 and descriptions remain distinct from omission. The optional `--swimlane-id`
@@ -32,16 +32,51 @@ sets a default; each card's nonempty `swimlaneId` takes precedence. Wekan accept
 strings, and retains only active board members. Values are sent unchanged.
 Author attribution always uses the authenticated session.
 
-Each card needs an effective swimlane. Wekan v13.28 responds with HTTP 500 if
-one is absent, potentially after earlier cards were created. The CLI preserves
-that failure and its HTTP status; inspect stored cards before retrying.
-No remote validation or repair precedes the request.
+Each card needs an effective swimlane. If a card lacks one, Wekan returns
+HTTP 200 with a failure for that item. The CLI reports `batch_incomplete`.
+Inspect `error.details.batch_result` for saved IDs before retrying.
 
-## Discover and add labels
+## Update cards
+
+```console
+wekan card bulk update --board BOARD --cards-file edits.json
+```
+
+Supply one of `--cards <JSON>`, `--cards-file <PATH>` or `--cards-stdin`.
+Use an array of 1 to 500 edits. Keep revision strings exactly as read from
+`card get`. Put `customFields` beside `fields`. Wekan rejects an edit with
+`customFields` inside `fields`. Each edit, its `fields` value and each entry
+in `customFields` must be JSON objects. The CLI rejects positional arrays
+before sending any edits.
+
+Omit a field to leave it unchanged. For active cards, set `description`,
+`receivedAt`, `startAt`, `dueAt`, `endAt`, `members` or `assignees` to JSON
+`null` to clear it. For example, `"fields":{"dueAt":null}` removes the due
+date and keeps the current title. The CLI rejects `null` for `title`, `sort`
+and `isOverTime` before sending the batch. The native API reports status
+400 for each such edit within an HTTP 200 batch response.
+
+```json
+[{"cardId":"card-id","revision":"123","fields":{"title":"Ready"},"customFields":[{"_id":"field-id","value":"Blue"}]}]
+```
+
+The result lists `card_id`, `status` and `updated` for each item in request
+order. Failed items can include `reason`, `code` and `missing_fields`.
+A stale revision fails that item with status 412. Wekan can save other edits.
+The CLI sends the batch once and reports `batch_incomplete` for mixed outcomes.
+Bulk update responses can be up to 64 MiB to accommodate lists of missing
+fields. If a larger response fails to decode, check the cards before retrying.
+
+## List, add and delete labels
+
+**Only board or site administrators should run `board label delete`.**
+Wekan v13.65 can disable an ordinary member's account after denying the
+request with HTTP 403. Later reads then return HTTP 401 (W13-006).
 
 ```console
 wekan board label list --board BOARD
 wekan board label add --board BOARD --name Bug --color red
+wekan board label delete LABEL --board BOARD --revision REVISION --yes
 wekan card label list --board BOARD --list LIST --card CARD
 ```
 
@@ -55,11 +90,15 @@ Names are sent unchanged. Wekan trims the name before matching its name and
 color. Repeating a padded or trimmed version reuses the same label. Output reports an
 added-or-reused acknowledgment with `board_id` and `label_id`.
 
+To delete a label, use the current `revision` from `board get`. Wekan checks
+board administration rights and removes the label from the board and its cards.
+Omit `--yes` to confirm interactively. A stale revision returns HTTP 412.
+
 Board label listing preserves stored order and returns IDs, nullable names, and
 colors. Card label listing returns stored IDs and preserves null elements. Both
 strictly decode the complete underlying document before projection. Board data
 contains `board_id` and `labels` (`label_id`, nullable `name`, `color`, nullable
-`due_at` milestone timestamp and `shared_label_id`); card data
+`due_at` milestone timestamp, `shared_label_id` and `jira_component`). Card data
 contains `board_id`, `list_id`, `card_id`, and `label_ids`.
 
 ## Merge card labels
@@ -102,7 +141,7 @@ attachment listings and retain recoverable bytes. The `deleted` array lists card
 ## Batch results and automation
 
 Fully successful requests return the standard `ok: true` envelope and exit 0.
-Any creation item error or nonempty `not_found` produces `batch_incomplete` and
+Any failed creation or update, or a nonempty `not_found`, produces `batch_incomplete` and
 exit 5. Its error details retain HTTP 200 and the entire typed result:
 
 ```json

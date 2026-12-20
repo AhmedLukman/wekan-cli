@@ -17,6 +17,9 @@ use super::{non_empty, trimmed_non_empty};
 
 #[derive(Debug, Args)]
 pub struct RenameArgs {
+    /// Unquoted revision returned by the latest read of this resource.
+    #[arg(long, help_heading = "Target")]
+    pub revision: crate::client::Revision,
     /// Wekan board ID.
     #[arg(value_parser = non_empty)]
     pub board_id: String,
@@ -35,7 +38,12 @@ pub(super) async fn execute(
     let redactor = Redactor::with_secret(context.record().token());
     let renamed = context
         .client()
-        .rename_board(&args.board_id, &args.title, context.record().token())
+        .rename_board(
+            &args.board_id,
+            &args.title,
+            &args.revision,
+            context.record().token(),
+        )
         .await
         .map_err(|error| map_client_error(error, &redactor, "board rename"))?;
     if renamed.board_id != args.board_id || renamed.title != args.title {

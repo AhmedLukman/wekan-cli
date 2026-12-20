@@ -1,12 +1,12 @@
 # Comments
 
 The singular `wekan comment` command family covers every card-comment
-operation exposed by the Wekan v13.28 REST API:
+operation exposed by the Wekan v13.65 REST API:
 
 ```console
-wekan comment list --board <BOARD_ID> --card <CARD_ID>
+wekan comment list --board <BOARD_ID> [--card <CARD_ID> | --since <TIMESTAMP>]
 wekan comment get <COMMENT_ID> --board <BOARD_ID> --card <CARD_ID>
-wekan comment create --board <BOARD_ID> --card <CARD_ID> --text <TEXT>
+wekan comment create --board <BOARD_ID> --card <CARD_ID> --text <TEXT> [--parent-id <COMMENT_ID>]
 wekan comment update <COMMENT_ID> --board <BOARD_ID> --card <CARD_ID> --text <TEXT>
 wekan comment delete <COMMENT_ID> --board <BOARD_ID> --card <CARD_ID> [--yes]
 ```
@@ -15,8 +15,10 @@ Identifiers are trimmed and must not be empty. Comment creation and updating
 send the text unchanged and reject text that is blank under
 JavaScript's whitespace rules. Wekan trims that whitespace before insertion;
 U+0085 (next line) is preserved, including when it is the entire comment, while
-U+FEFF is trimmed. The create endpoint accepts only the text; it cannot create
-a threaded reply, although `comment get` preserves a returned `parent_id`.
+U+FEFF is trimmed. Pass `--parent-id` to create a reply to a comment on the
+same card. For a board-wide feed, omit `--card`. Use `--since` with a timestamp
+including the time zone to limit that feed. The board result includes `board_id`
+and `comments`, with a `card_id` on each comment.
 
 ## Stable output
 
@@ -24,8 +26,8 @@ Use `--output json` for stable machine-readable envelopes. Collection, detail,
 create/update, and delete data have these shapes:
 
 ```json
-{"board_id":"board-id","card_id":"card-id","comments":[{"comment_id":"comment-id","text":"Hello","author_id":"user-id"}]}
-{"comment_id":"comment-id","board_id":"board-id","card_id":"card-id","text":"Hello","parent_id":null,"created_at":"2030-01-02T03:04:05Z","modified_at":"2030-01-02T03:04:05Z","author_id":"user-id","sync_comment_id":null}
+{"board_id":"board-id","card_id":"card-id","comments":[{"comment_id":"comment-id","text":"Hello","author_id":"user-id","parent_id":"","created_at":"2030-01-02T03:04:05Z","modified_at":"2030-01-02T03:04:05Z"}]}
+{"comment_id":"comment-id","board_id":"board-id","card_id":"card-id","text":"Hello","parent_id":null,"created_at":"2030-01-02T03:04:05Z","modified_at":"2030-01-02T03:04:05Z","author_id":"user-id","sync_comment_id":null,"open_project_journal":null,"open_project_activity_detail_lengths":null,"open_project_comment_send_started_at":null,"open_project_sent_comment_id":null,"jira_comment_send_started_at":null,"jira_comment_delivery_id":null,"jira_sent_comment_id":null,"planka_comment_send_started_at":null,"planka_sent_comment_id":null,"planka_comment_sent_baseline":null,"todoist_send_started_at":null}
 {"board_id":"board-id","card_id":"card-id","comment_id":"comment-id"}
 {"board_id":"board-id","card_id":"card-id","comment_id":"comment-id","deleted":true,"delete_mode":"hard"}
 ```
@@ -68,3 +70,24 @@ cancellation operation `comment_delete`.
 replaces comment text through the native PUT operation. Wekan applies its
 author, board administrator, and restricted-editing rules. Listing or creating
 comments for a nonexistent card returns HTTP 404.
+
+## Synchronization metadata
+
+Imported OpenProject comments can include `open_project_journal` with details,
+an ID, author and comment, and `open_project_activity_detail_lengths`.
+Use `comment get` to read these fields.
+
+For comments sent from Wekan, a start time records an attempt. Wekan clears
+it and stores a remote comment ID when delivery is confirmed. Absent values
+appear as JSON `null`.
+
+| Provider | Send started | Remote comment ID |
+|---|---|---|
+| OpenProject | `open_project_comment_send_started_at` | `open_project_sent_comment_id` |
+| Jira | `jira_comment_send_started_at` | `jira_sent_comment_id` |
+| Planka | `planka_comment_send_started_at` | `planka_sent_comment_id` |
+| Todoist | `todoist_send_started_at` | `sync_comment_id` |
+
+`jira_comment_delivery_id` identifies a delivery attempt. Planka can also
+store the source key, remote card ID and text used for synchronization as
+`planka_comment_sent_baseline` with `source_key`, `card_id` and `text`.

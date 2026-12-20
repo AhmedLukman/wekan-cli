@@ -8,6 +8,36 @@ use wiremock::{
 };
 
 #[test]
+fn zip_import_accepts_synchronized_ids_only_for_cards() {
+    let accepted = |flag: &str, id: &str| {
+        Cli::try_parse_from([
+            "wekan",
+            "board",
+            "import-zip",
+            "-",
+            "--board",
+            "b",
+            flag,
+            id,
+        ])
+        .is_ok()
+    };
+    for prefix in ["sync-", "sync-replacement-"] {
+        let id = format!("{prefix}{}", "ab09".repeat(16));
+        assert!(accepted("--card", &id));
+        for flag in ["--list", "--swimlane", "--checklist"] {
+            assert!(!accepted(flag, &id));
+        }
+        assert!(!accepted("--card", &id[..id.len() - 1]));
+        assert!(!accepted("--card", &format!("{id}0")));
+        assert!(!accepted(
+            "--card",
+            &format!("{prefix}{}", "AB09".repeat(16))
+        ));
+    }
+}
+
+#[test]
 fn import_parser_help_sources_conflicts_and_output_are_explicit() {
     let directory = TestDirectory::new("import-parser");
     for args in [

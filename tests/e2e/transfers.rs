@@ -4,12 +4,9 @@ use serde_json::{Value, json};
 type LiveApp = App<CapturingStore, FixedPassword, FileProfileStore>;
 
 async fn run(app: &LiveApp, server: &str, args: &[&str]) -> Result<Value, AppError> {
-    let cli = Cli::try_parse_from(
-        ["wekan", "--server", server]
-            .into_iter()
-            .chain(args.iter().copied()),
-    )
-    .unwrap();
+    let mut argv = vec!["wekan", "--server", server, "--output", "json"];
+    argv.extend_from_slice(args);
+    let cli = crate::support::live::parse(app.credential_store(), server, &argv).await;
     let success = app.execute(cli.command).await?;
     let human = wekan_cli::output::render_success(OutputFormat::Human, &success);
     assert!(!human.is_empty());
@@ -350,9 +347,7 @@ async fn verify_transfer_ordering(app: &LiveApp, server: &str) {
                 .code(),
                 ErrorCode::NotFound
             );
-            // W11-049: even with active lanes, the native move's synchronous
-            // getter starts an unawaited deterministic-default upsert. Observe
-            // that effect before fixing the sibling sorts for ordering checks.
+            // Moving an active lane must not insert an extra default lane.
             run(
                 app,
                 server,
@@ -360,32 +355,17 @@ async fn verify_transfer_ordering(app: &LiveApp, server: &str) {
             )
             .await
             .unwrap();
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            loop {
-                match run(
+            assert_eq!(
+                run(
                     app,
                     server,
-                    &["swimlane", "get", &default_id, "--board", &target],
+                    &["swimlane", "get", &default_id, "--board", &target]
                 )
                 .await
-                {
-                    Ok(detail) => {
-                        assert_eq!(detail["board_id"], target);
-                        assert_eq!(detail["sort"], 0);
-                        assert_eq!(detail["archived"], false);
-                        break;
-                    }
-                    Err(error) if error.code() == ErrorCode::NotFound => {
-                        assert!(
-                            std::time::Instant::now() < deadline,
-                            "default swimlane insertion did not complete within 10 seconds"
-                        );
-                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    }
-                    Err(error) => panic!("default swimlane read failed: {error:?}"),
-                }
-            }
-            siblings.push((default_id, 100.0));
+                .unwrap_err()
+                .code(),
+                ErrorCode::NotFound
+            );
         }
         // Seed independently of the transfer command under test. Non-contiguous
         // sorts distinguish the requested position from native copy/move defaults.
@@ -433,11 +413,7 @@ async fn verify_transfer_ordering(app: &LiveApp, server: &str) {
             ("--position", "2.9", 50.0),
             ("--position", "-2.5", 9.0),
             ("--position-json", "[\"2\"]", 50.0),
-            (
-                "--position-json",
-                "{}",
-                if family == "list" { 71.0 } else { 101.0 },
-            ),
+            ("--position-json", "{}", 71.0),
             ("--position-json", "false", 9.0),
         ] {
             let result = run(
@@ -454,8 +430,8 @@ async fn verify_transfer_ordering(app: &LiveApp, server: &str) {
         }
 
         // Null skips the route's reposition helper. List.move preserves sort;
-        // Swimlane.move first assigns its native sibling-count sort (four).
-        let expected_sort = if family == "list" { 9.0 } else { 4.0 };
+        // Swimlane.move first assigns its native sibling-count sort (three).
+        let expected_sort = if family == "list" { 9.0 } else { 3.0 };
         for position in [vec!["--position-json", "null"], vec![]] {
             let mut args = vec![family, "move", id, "--board", &target];
             args.extend(position);
@@ -472,8 +448,8 @@ async fn verify_transfer_ordering(app: &LiveApp, server: &str) {
 }
 
 #[tokio::test]
-#[ignore = "destructive: requires an isolated Wekan v13.28 stack and WEKAN_TRANSFER_E2E_URL"]
-async fn complete_copy_move_and_card_read_lifecycle_matches_wekan_v13_28() {
+#[ignore = "destructive: requires an isolated Wekan v13.65 stack and WEKAN_TRANSFER_E2E_URL"]
+async fn complete_copy_move_and_card_read_lifecycle_matches_wekan_v13_65() {
     let server = env::var("WEKAN_TRANSFER_E2E_URL")
         .expect("set WEKAN_TRANSFER_E2E_URL to an isolated stack");
     let nonce = SystemTime::now()
@@ -1147,6 +1123,8 @@ async fn verify_list_move_filters(
                 target,
                 "--target-swimlane-id",
                 target_lane,
+                "--position",
+                "0",
             ],
         )
         .await;
@@ -1165,6 +1143,21 @@ async fn verify_list_move_filters(
         if let Some(existing) = existing_list {
             assert_eq!(existing["list_id"], destination_id);
         }
+        // Wekan repositions both the newly created and reused destination list.
+        // Check persisted sort values independently of collection response order.
+        let lists = after["lists"].as_array().unwrap();
+        assert!(lists.len() > 1);
+        let mut order = Vec::new();
+        for list in lists {
+            let id = list["list_id"].as_str().unwrap();
+            let detail = run(app, server, &["list", "get", id, "--board", target])
+                .await
+                .unwrap();
+            order.push((id, detail["sort"].as_f64().unwrap()));
+        }
+        order.sort_by(|a, b| a.1.total_cmp(&b.1));
+        assert_eq!(order[0].0, destination_id);
+        assert!(order[0].1 < order[1].1);
         let receipt = result.unwrap();
         assert_eq!(receipt["returned_list_id"], list_id);
         for id in [&card_id, &second] {

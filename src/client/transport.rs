@@ -16,6 +16,7 @@ const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct WekanErrorResponse {
+    code: Option<String>,
     error: Option<WekanErrorCode>,
     reason: Option<String>,
     message: Option<String>,
@@ -67,7 +68,7 @@ impl ResponseBody {
         Err(ClientError::Server {
             status: self.status,
             server_error: error.error.map(WekanErrorCode::into_string),
-            server_reason: error.reason,
+            server_reason: error.reason.or(error.code),
             retry_after_seconds: self.retry_after_seconds,
         })
     }
@@ -176,7 +177,7 @@ pub(super) fn embedded_error(
             http_status,
             wekan_status_code,
             server_error: error.error.map(WekanErrorCode::into_string),
-            server_reason: error.reason,
+            server_reason: error.reason.or(error.code),
         }));
     }
     if error.error.is_some()
@@ -187,7 +188,7 @@ pub(super) fn embedded_error(
         return Ok(Some(ClientError::EmbeddedProtocol {
             http_status,
             server_error: error.error.map(WekanErrorCode::into_string),
-            server_reason: error.reason,
+            server_reason: error.reason.or(error.code),
             server_message: error.message,
             server_error_type: error.error_type,
             server_is_client_safe: error.is_client_safe,

@@ -11,7 +11,7 @@ for transfer syntax and acknowledgments. Use `card list --board <BOARD_ID>
 wekan swimlane list --board <BOARD_ID>
 wekan swimlane get <SWIMLANE_ID> --board <BOARD_ID>
 wekan swimlane create --board <BOARD_ID> --title <TITLE> [--sort <NUMBER>]
-wekan swimlane update <SWIMLANE_ID> --board <BOARD_ID> --title <TITLE>
+wekan swimlane update <SWIMLANE_ID> --board <BOARD_ID> --title <TITLE> --revision <REVISION>
 wekan swimlane delete <SWIMLANE_ID> --board <BOARD_ID> [--yes]
 ```
 
@@ -37,7 +37,7 @@ has the shape:
 }
 ```
 
-`swimlane get` maps the complete supported Wekan v13.28 document to
+`swimlane get` maps the complete supported Wekan v13.65 document to
 snake-case output. Wekan's `_id` becomes `swimlane_id` and `type` becomes
 `swimlane_type`. Optional archive/update dates, sort, color and height are
 present as their value or JSON `null`. Dates, colors, Wekan's `-1` or

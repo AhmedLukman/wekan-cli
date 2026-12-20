@@ -100,6 +100,7 @@ async fn nullable_card_creation_and_partial_list_updates_preserve_wire_forms() {
             "board-1",
             "list-1",
             &UpdateListRequest {
+                swimlane_id: None,
                 title: None,
                 color: None,
                 starred: Some(None),
@@ -108,10 +109,53 @@ async fn nullable_card_creation_and_partial_list_updates_preserve_wire_forms() {
                     ..Default::default()
                 }),
             },
+            &"123".parse().unwrap(),
             &user_token(),
         )
         .await
         .unwrap();
+}
+
+#[test]
+fn list_binding_preserves_omission_assignment_and_clear() {
+    for (swimlane_id, wire) in [
+        (None, json!({})),
+        (Some(Some("lane".to_owned())), json!({"swimlaneId":"lane"})),
+        (Some(None), json!({"swimlaneId":null})),
+    ] {
+        let request = UpdateListRequest {
+            swimlane_id,
+            title: None,
+            color: None,
+            starred: None,
+            wip_limit: None,
+        };
+        assert_eq!(serde_json::to_value(request).unwrap(), wire);
+    }
+}
+
+#[test]
+fn bulk_card_edits_preserve_clears_without_touching_omitted_fields() {
+    use wekan_cli::client::cards::bulk::BulkCardUpdate;
+
+    let mut edit = json!({
+        "cardId":"card-1", "revision":"123",
+        "fields":{"title":"Ready","description":null,"dueAt":null,"receivedAt":null,
+                  "startAt":null,"endAt":null,"members":null,"assignees":null},
+        "customFields":[{"_id":"customer","value":null}]
+    });
+    let request: BulkCardUpdate = serde_json::from_value(edit.clone()).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap(), edit);
+    for invalid in [
+        json!({"title":null}),
+        json!({"dueAt":true}),
+        json!({"members":1}),
+        json!({"customFields":null}),
+        json!({"unknown":true}),
+    ] {
+        edit["fields"] = invalid;
+        assert!(serde_json::from_value::<BulkCardUpdate>(edit.clone()).is_err());
+    }
 }
 
 #[test]
@@ -229,7 +273,7 @@ async fn board_lifecycle_uses_verified_paths_and_bodies() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "board/1",
+            "revision":"123","_id": "board/1",
             "title": "Delivery",
             "members": [{
                 "userId": "user-1",
@@ -305,7 +349,7 @@ async fn board_lifecycle_uses_verified_paths_and_bodies() {
         .await
         .unwrap();
     client
-        .rename_board("board/1", "Renamed", &user_token())
+        .rename_board("board/1", "Renamed", &"123".parse().unwrap(), &user_token())
         .await
         .unwrap();
     client.delete_board("board/1", &user_token()).await.unwrap();
@@ -324,7 +368,7 @@ async fn list_lifecycle_uses_verified_paths_and_bodies() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/lists/list%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "list/1",
+            "revision":"123","_id": "list/1",
             "title": "Todo",
             "archived": false,
             "boardId": "board/1",
@@ -386,6 +430,7 @@ async fn list_lifecycle_uses_verified_paths_and_bodies() {
             "board/1",
             "list/1",
             &UpdateListRequest {
+                swimlane_id: None,
                 title: Some("Doing".to_owned()),
                 color: Some("#12aBcF".to_owned()),
                 starred: Some(Some(false)),
@@ -395,6 +440,7 @@ async fn list_lifecycle_uses_verified_paths_and_bodies() {
                     soft: Some(false),
                 }),
             },
+            &"123".parse().unwrap(),
             &user_token(),
         )
         .await
@@ -503,6 +549,7 @@ async fn comment_lifecycle_uses_encoded_scoped_paths_and_exact_json_body() {
             "board/1",
             "card/1",
             &CreateCommentRequest {
+                parent_id: None,
                 text: "Hello".to_owned(),
             },
             &user_token(),
@@ -530,6 +577,7 @@ async fn comment_mutations_are_not_retried_and_redirects_are_not_followed() {
                 "board-1",
                 "card-1",
                 &CreateCommentRequest {
+                    parent_id: None,
                     text: "Hello".to_owned(),
                 },
                 &user_token()
@@ -574,7 +622,7 @@ async fn card_lifecycle_uses_encoded_scoped_paths_and_exact_json_bodies() {
     Mock::given(method("GET"))
         .and(path(card_path))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "card/1",
+            "revision":"123","_id": "card/1",
             "archived": false,
             "swimlaneId": "swimlane/1",
             "createdAt": "2030-01-02T03:04:05Z",
@@ -706,22 +754,23 @@ async fn card_lifecycle_uses_encoded_scoped_paths_and_exact_json_bodies() {
                 title: Some("Doing".to_owned()),
                 sort: Some(serde_json::Number::from(0)),
                 parent_id: Some("parent-1".to_owned()),
-                description: Some("Updated".to_owned()),
+                description: Some(Some("Updated".to_owned())),
                 color: Some("silver".to_owned()),
                 label_ids: Some(vec![]),
                 requested_by: Some("Requester".to_owned()),
                 assigned_by: Some("Dispatcher".to_owned()),
-                received_at: Some(String::new().into()),
-                start_at: Some("2030-02-02T00:00:00Z".to_owned().into()),
-                due_at: Some(String::new().into()),
-                end_at: Some("2030-02-04T00:00:00Z".to_owned().into()),
+                received_at: Some(Some(String::new().into())),
+                start_at: Some(Some("2030-02-02T00:00:00Z".to_owned().into())),
+                due_at: Some(Some(String::new().into())),
+                end_at: Some(Some("2030-02-04T00:00:00Z".to_owned().into())),
                 spent_time: Some(serde_json::Number::from_f64(2.5).unwrap()),
                 is_over_time: Some(false),
-                members: Some(vec![]),
-                assignees: Some(vec!["assignee-2".to_owned()]),
+                members: Some(Some(vec![])),
+                assignees: Some(Some(vec!["assignee-2".to_owned()])),
                 due_complete: Some(false),
                 ..UpdateCardRequest::default()
             },
+            &"123".parse().unwrap(),
             &user_token(),
         )
         .await
@@ -839,7 +888,7 @@ async fn swimlane_lifecycle_uses_verified_paths_and_bodies() {
     Mock::given(method("GET"))
         .and(path("/api/boards/board%2F1/swimlanes/swimlane%2F1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "_id": "swimlane/1",
+            "revision":"123","_id": "swimlane/1",
             "title": "Delivery",
             "archived": false,
             "boardId": "board/1",
@@ -916,6 +965,7 @@ async fn swimlane_lifecycle_uses_verified_paths_and_bodies() {
             &UpdateSwimlaneRequest {
                 title: "Operations".to_owned(),
             },
+            &"123".parse().unwrap(),
             &user_token(),
         )
         .await

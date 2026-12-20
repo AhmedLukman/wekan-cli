@@ -1,0 +1,341 @@
+{
+  "board": {
+    "name": "Imported metadata",
+    "projectIdentity": {
+      "key": "META",
+      "previousKeys": [
+        "OLD"
+      ],
+      "id": "108",
+      "projectTypeKey": "software",
+      "name": "Imported project",
+      "style": "CLASSIC",
+      "simplified": false,
+      "assigneeType": "UNASSIGNED",
+      "leadDisplayName": "Team",
+      "url": "https://example.org/project",
+      "insight": {
+        "totalIssueCount": 2,
+        "lastIssueUpdateTime": "2026-12-12T10:15:00.000Z"
+      },
+      "avatars": {
+        "system": [
+          {
+            "id": "29",
+            "isSelected": true,
+            "isDeletable": false
+          }
+        ],
+        "custom": []
+      },
+      "features": [
+        {
+          "id": "boards",
+          "name": "Boards",
+          "state": "ENABLED",
+          "toggleLocked": false,
+          "prerequisites": [
+            "kanban"
+          ]
+        }
+      ],
+      "hierarchy": [
+        {
+          "level": 0,
+          "name": "Issue",
+          "issueTypes": [
+            {
+              "id": "11",
+              "name": "Task"
+            }
+          ]
+        }
+      ],
+      "issueTypes": [
+        {
+          "id": "11",
+          "name": "Task",
+          "hierarchyLevel": 0,
+          "subtask": false,
+          "scope": {
+            "type": "PROJECT",
+            "project": {
+              "id": "108"
+            }
+          }
+        }
+      ],
+      "issueTypeScheme": {
+        "id": "4",
+        "name": "Issue types",
+        "issueTypeIds": [
+          "11"
+        ],
+        "defaultIssueTypeId": "11",
+        "isDefault": true
+      },
+      "issueTypeScreenScheme": {
+        "id": "12",
+        "name": "Views",
+        "issueTypeMappings": [
+          {
+            "issueTypeId": "11",
+            "screenSchemeId": "13"
+          }
+        ],
+        "screenSchemes": [
+          {
+            "id": "13",
+            "name": "Task screens",
+            "screens": {
+              "default": "14",
+              "edit": "14"
+            }
+          }
+        ],
+        "screens": [
+          {
+            "id": "14",
+            "name": "Main",
+            "tabs": [
+              {
+                "id": "15",
+                "name": "General",
+                "fields": [
+                  {
+                    "id": "summary",
+                    "name": "Summary"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "fieldScheme": {
+        "id": "17",
+        "name": "Fields",
+        "fieldsCount": 1,
+        "fields": [
+          {
+            "id": "summary",
+            "allowedOperations": [
+              "SET"
+            ],
+            "restrictedToWorkTypes": [
+              "11"
+            ],
+            "parameters": {
+              "isRequired": true
+            },
+            "workTypeParameters": [
+              {
+                "workTypeId": "11",
+                "rendererType": "text"
+              }
+            ]
+          }
+        ]
+      },
+      "fieldConfigurationScheme": {
+        "id": "18",
+        "name": "Configuration",
+        "issueTypeMappings": [
+          {
+            "issueTypeId": "11",
+            "fieldConfigurationId": "19"
+          }
+        ],
+        "configurations": [
+          {
+            "id": "19",
+            "fields": [
+              {
+                "id": "summary",
+                "isRequired": true,
+                "isHidden": false
+              }
+            ]
+          }
+        ]
+      },
+      "priorities": [
+        {
+          "id": "20",
+          "name": "High",
+          "statusColor": "#ff0000",
+          "isDefault": true
+        }
+      ],
+      "prioritySchemeId": "21",
+      "priorityCatalogName": "Priorities",
+      "workflowScheme": {
+        "id": "22",
+        "name": "Workflow",
+        "defaultWorkflow": "Basic",
+        "issueTypeMappings": [
+          {
+            "issueTypeId": "11",
+            "workflow": "Basic"
+          }
+        ]
+      },
+      "issueSecurityScheme": {
+        "id": "23",
+        "name": "Visibility",
+        "levels": [
+          {
+            "id": "24",
+            "name": "Team"
+          }
+        ],
+        "defaultLevelId": "24"
+      },
+      "permissionScheme": {
+        "id": "25",
+        "name": "Permissions",
+        "grants": [
+          {
+            "id": "26",
+            "permission": "VIEW",
+            "holderType": "team"
+          }
+        ]
+      },
+      "notificationScheme": {
+        "id": "27",
+        "name": "Notifications",
+        "events": [
+          {
+            "id": "28",
+            "name": "Issue created",
+            "recipientTypes": [
+              "team"
+            ]
+          }
+        ]
+      },
+      "classification": {
+        "classificationLevels": [
+          {
+            "id": "ari:cloud:platform::classification-tag/abcde001-1234-5678-9000-000000000001",
+            "name": "Public",
+            "rank": 0,
+            "guidelineADF": "{\"type\":\"doc\",\"version\":1,\"content\":[]}"
+          }
+        ],
+        "containerOverride": "ALLOW"
+      },
+      "roles": [
+        {
+          "id": "30",
+          "name": "Teams",
+          "type": "USER",
+          "admin": false,
+          "default": true,
+          "roleConfigurable": true
+        }
+      ]
+    }
+  },
+  "jiraProjectStatuses": [
+    {
+      "id": "1",
+      "category": "new",
+      "name": "Todo",
+      "description": "Open",
+      "categoryName": "New",
+      "issueTypeId": "11",
+      "issueTypeName": "Task"
+    }
+  ],
+  "jiraProjectComponents": [
+    {
+      "id": "11",
+      "name": "Search",
+      "description": "Search tools",
+      "leadDisplayName": "Lead",
+      "assigneeDisplayName": "Assignee",
+      "realAssigneeDisplayName": "Owner",
+      "assigneeType": "COMPONENT_LEAD",
+      "realAssigneeType": "PROJECT_DEFAULT",
+      "isAssigneeTypeValid": false
+    }
+  ],
+  "issues": [
+    {
+      "key": "META-1",
+      "changelog": {
+        "histories": [
+          {
+            "id": "12",
+            "created": "2026-12-15T12:00:00.000Z",
+            "author": { "displayName": "Reporter" },
+            "items": [
+              {
+                "field": "status",
+                "fieldtype": "jira",
+                "fieldId": "status",
+                "from": null,
+                "fromString": "Open",
+                "to": "2",
+                "toString": "Todo"
+              }
+            ]
+          },
+          {
+            "id": "13",
+            "items": [{ "field": "assignee", "to": null, "toString": null }]
+          }
+        ]
+      },
+      "fields": {
+        "summary": "Imported issue",
+        "priority": { "name": "High" },
+        "components": [{ "name": "Search" }],
+        "resolution": { "name": "Done" },
+        "creator": { "displayName": "Creator" },
+        "votes": { "votes": 2 },
+        "watches": { "watchCount": 3 },
+        "progress": { "progress": 100, "total": 100, "percent": 100 },
+        "aggregateprogress": { "percent": 50 },
+        "aggregatetimeoriginalestimate": 1000,
+        "aggregatetimeestimate": 100,
+        "aggregatetimespent": 900,
+        "statuscategorychangedate": "2026-12-15T14:01:00.000Z",
+        "worklog": {
+          "total": 1,
+          "worklogs": [
+            {
+              "timeSpentSeconds": 3600,
+              "started": "2026-12-15T12:00:00Z",
+              "comment": "Worked"
+            }
+          ]
+        },
+        "status": {
+          "name": "Todo"
+        }
+      },
+      "remotelinks": [
+        {
+          "object": {
+            "url": "https://example.org/document",
+            "title": "Document",
+            "summary": "Read me"
+          },
+          "relationship": "links to"
+        }
+      ]
+    },
+    {
+      "key": "META-2",
+      "fields": {
+        "summary": "No web links",
+        "status": {
+          "name": "Todo"
+        }
+      }
+    }
+  ]
+}

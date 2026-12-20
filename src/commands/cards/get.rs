@@ -4,14 +4,14 @@ use crate::{
     client::{
         WekanClientFactory,
         cards::{
-            CardCustomField, CardCustomFieldValue, CardDependency, CardDocument, CardLocation,
-            CardPoker, CardSticker, CardStickerHighlight, CardVote,
+            CardCustomField, CardDependency, CardDocument, CardLocation, CardPoker, CardSticker,
+            CardStickerHighlight, CardVote,
         },
     },
     command_result::{
-        CardDetail, CardDetailCustomField, CardDetailCustomFieldValue, CardDetailDependency,
-        CardDetailLocation, CardDetailPoker, CardDetailSticker, CardDetailStickerHighlight,
-        CardDetailVote, CommandSuccess,
+        CardDetail, CardDetailCustomField, CardDetailDependency, CardDetailLocation,
+        CardDetailPoker, CardDetailSticker, CardDetailStickerHighlight, CardDetailVote,
+        CommandSuccess,
     },
     commands::{
         authenticated::AuthenticatedContext, client_error::map_client_error_with_not_found,
@@ -74,8 +74,10 @@ pub(super) async fn execute(
     Ok(CommandSuccess::CardShown(Box::new(card_detail(card))))
 }
 
-pub(super) fn card_detail(card: CardDocument) -> CardDetail {
+pub(super) fn card_detail<E, O: From<E>>(card: CardDocument<E>) -> CardDetail<O> {
     CardDetail {
+        reminder_at: card.reminder_at,
+        revision: card.revision,
         flow: card.flow,
         estimated_hours: card.estimated_hours,
         billable: card.billable,
@@ -85,6 +87,47 @@ pub(super) fn card_detail(card: CardDocument) -> CardDetail {
         drawings: card.drawings,
         custom_field_links: card.custom_field_links,
         sync_last_source: card.sync_last_source,
+        sync_checklist_source_key: card.sync_checklist_source_key,
+        sync_parent_id: card.sync_parent_id,
+        sync_dependency_keys: card.sync_dependency_keys,
+        notion_synced_member_ids: card.notion_synced_member_ids,
+        teamwork_synced_member_ids: card.teamwork_synced_member_ids,
+        asana_synced_member_ids: card.asana_synced_member_ids,
+        clickup_synced_member_ids: card.clickup_synced_member_ids,
+        linear_synced_member_ids: card.linear_synced_member_ids,
+        planka_synced_member_ids: card.planka_synced_member_ids,
+        wrike_synced_member_ids: card.wrike_synced_member_ids,
+        monday_synced_member_ids: card.monday_synced_member_ids,
+        repository_synced_member_ids: card.repository_synced_member_ids,
+        taiga_synced_member_ids: card.taiga_synced_member_ids,
+        kanboard_synced_member_ids: card.kanboard_synced_member_ids,
+        fizzy_synced_member_ids: card.fizzy_synced_member_ids,
+        planner_synced_member_ids: card.planner_synced_member_ids,
+        businessmap_synced_member_ids: card.businessmap_synced_member_ids,
+        meistertask_synced_member_ids: card.meistertask_synced_member_ids,
+        redmine_synced_member_ids: card.redmine_synced_member_ids,
+        basecamp_synced_member_ids: card.basecamp_synced_member_ids,
+        plane_synced_member_ids: card.plane_synced_member_ids,
+        deck_synced_member_ids: card.deck_synced_member_ids,
+        todoist_synced_member_ids: card.todoist_synced_member_ids,
+        kanbanflow_synced_member_ids: card.kanbanflow_synced_member_ids,
+        trello_synced_member_ids: card.trello_synced_member_ids,
+        jira_synced_member_ids: card.jira_synced_member_ids,
+        open_project_synced_member_ids: card.open_project_synced_member_ids,
+        open_project_synced_watcher_ids: card.open_project_synced_watcher_ids,
+        jira_synced_voter_ids: card.jira_synced_voter_ids,
+        open_project_time_entries_omitted: card.open_project_time_entries_omitted,
+        open_project_time_entries: card.open_project_time_entries,
+        sync_archived_from_source_at: card.sync_archived_from_source_at,
+        sync_ms_todo_previous_status: card.sync_ms_todo_previous_status,
+        sync_todoist_occurrence: card.sync_todoist_occurrence,
+        google_task_order_baseline: card.google_task_order_baseline,
+        google_task_parent_baseline: card.google_task_parent_baseline,
+        planka_label_baseline: card.planka_label_baseline,
+        jira_label_baseline: card.jira_label_baseline,
+        ms_todo_label_baseline: card.ms_todo_label_baseline,
+        jira_issue_history: card.jira_issue_history,
+        jira_remote_links: card.jira_remote_links,
         email: card.email,
         scrum_revision: card.scrum_revision,
         parent_ids: card.parent_ids,
@@ -113,6 +156,7 @@ pub(super) fn card_detail(card: CardDocument) -> CardDetail {
         pomodoro_count: card.pomodoro_count,
         pomodoro_work_minutes: card.pomodoro_work_minutes,
         checklists: card.checklists,
+        assignee_effort: card.assignee_effort.map(Into::into),
         card_id: card.card_id,
         title: card.title,
         watchers: card.watchers,
@@ -187,16 +231,7 @@ pub(super) fn card_detail(card: CardDocument) -> CardDetail {
 pub(super) fn card_detail_custom_field(field: CardCustomField) -> CardDetailCustomField {
     CardDetailCustomField {
         custom_field_id: field.custom_field_id,
-        value: field.value.map(card_detail_custom_field_value),
-    }
-}
-
-fn card_detail_custom_field_value(value: CardCustomFieldValue) -> CardDetailCustomFieldValue {
-    match value {
-        CardCustomFieldValue::String(value) => CardDetailCustomFieldValue::String(value),
-        CardCustomFieldValue::Number(value) => CardDetailCustomFieldValue::Number(value),
-        CardCustomFieldValue::Boolean(value) => CardDetailCustomFieldValue::Boolean(value),
-        CardCustomFieldValue::Strings(value) => CardDetailCustomFieldValue::Strings(value),
+        value: field.value.map(Into::into),
     }
 }
 
