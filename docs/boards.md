@@ -375,7 +375,7 @@ board administrator permissions and preserve Wekan's ordering rules.
 `board label delete`. A stale value returns HTTP 412. Label deletion removes
 the label from the board and its cards and needs confirmation or `--yes`.
 Only board or site administrators should attempt it. Wekan v13.65 can
-disable an ordinary member's account after denying the request (W13-006).
+disable an ordinary member's account after denying the request.
 
 ```console
 wekan board member list --board BOARD_ID --directory

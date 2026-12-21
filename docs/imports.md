@@ -211,8 +211,7 @@ permission return `permission_denied`, retaining HTTP 401 and `not-authorized`
 without advising credential replacement; missing lists/swimlanes on an accessible
 board retain HTTP 500 HTML errors.
 
-Native ZIP attachment imports now complete and preserve actual file bytes; the
-old Meteor-Files callback hang and temporary-file leak are fixed (W11-032).
+Native ZIP attachment imports preserve file contents and clean up temporary files.
 
 ## Member handling and source options
 

@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trello imports report successful and failed counts. Empty updates, self-targeted account actions and deletion of rules with shared components describe what Wekan actually did.
 - Usage errors show valid argument alternatives, identify the affected input and avoid duplicate error labels. Malformed `--output` arguments respect the final selection and the `--` separator.
 - `comment create` warns that Wekan v13.65 can disable your account when the card is missing from the selected board.
+- `skill show` explains Wekan behavior without internal tracking IDs. The comments guide no longer links to an unavailable topic.
 
 ## [4.0.0] - 2026-12-20
 

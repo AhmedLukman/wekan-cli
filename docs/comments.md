@@ -48,7 +48,7 @@ returns HTTP 404 and `not_found`.
 **Check the board and card IDs before creating a comment.** Wekan v13.65 can
 disable your account after rejecting a comment on a missing card, even if you
 are a site administrator. Later requests can return HTTP 401. A site administrator
-can check the account status. See [W13-007](compatibility.md).
+can check the account status.
 
 ## Verified Wekan behavior
 

@@ -44,7 +44,7 @@ metadata. Upload, background upload, copy and move use a 60-second deadline.
 Other attachment requests use a 30-second deadline.
 
 Both background upload transports save the image before Wekan's background
-selection fails with `isBoardAdmin is not a function` (W12-006). The default
+selection fails with `isBoardAdmin is not a function`. The default
 JSON transport returns HTTP 500. The raw transport returns HTTP 401 even though
 the credential remains valid. The CLI reports `server_error` with the native
 status and error text, `mutation_attempted: true`, and `retry_safe: false`.

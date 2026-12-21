@@ -179,7 +179,7 @@ pub(super) async fn background(
 }
 
 fn map_background_error(error: ClientError, transport: &str, redactor: &Redactor<'_>) -> AppError {
-    // W12-006: both transports store the image before calling setBackgroundImage.
+    // Both transports store the image before calling setBackgroundImage.
     // Their exception handlers return different statuses for the same TypeError.
     if let ClientError::Server {
         status,

@@ -84,8 +84,7 @@ For a linked card, Wekan v13.65 changes the source card's assignments but
 returns the link's ID and its own stored arrays copied when the link was created.
 They can remain empty or retain older assignments. Focused lists also return the
 link's stored arrays. These snapshots do not confirm the source card's saved
-assignments. This is a pinned server defect; read the source
-card explicitly to inspect its assignments.
+assignments. Read the source card directly to inspect its assignments.
 
 Existing `card create --member/--assignee` and `card update
 --member/--assignee/--clear-members/--clear-assignees` retain their complete-array

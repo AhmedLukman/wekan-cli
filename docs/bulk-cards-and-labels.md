@@ -72,7 +72,7 @@ fields. If a larger response fails to decode, check the cards before retrying.
 
 **Only board or site administrators should run `board label delete`.**
 Wekan v13.65 can disable an ordinary member's account after denying the
-request with HTTP 403. Later reads then return HTTP 401 (W13-006).
+request with HTTP 403. Later reads then return HTTP 401.
 
 ```console
 wekan board label list --board BOARD

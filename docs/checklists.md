@@ -106,7 +106,7 @@ and `delete_mode: "hard"`.
 - Normal writable and no-comments members can mutate checklists and items.
   Read-only members can read but receive HTTP 403 for mutations. Comment-only
   and worker roles are also denied mutations. Site administrators bypass board
-  membership checks. The former read-only mutation defect W11-036 is fixed.
+  membership checks.
 - Wekan validates all initial items before inserting the checklist. An empty
   item or an empty replacement item title returns HTTP 400. A rejected title
   leaves the completion state unchanged.

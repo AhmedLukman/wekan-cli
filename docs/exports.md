@@ -84,10 +84,10 @@ insecure-HTTP global options remain available.
 
 For a private board, Wekan v13.65 returns HTTP 403 to an ordinary member
 exporting board CSV, TSV or Excel, or card Excel, with default Bearer
-authentication (W11-057). The same member can export those files using
+authentication. The same member can export those files using
 `--auth-token-query`.
 
-**Private attachment exports can disable an ordinary member's account (W12-002).**
+**Private attachment exports can disable an ordinary member's account.**
 On Wekan v13.65, `attachment export` with default Bearer authentication
 returned HTTP 403 and disabled the member's login. The same member could export
 the attachment with `--auth-token-query` before the denial. After the denial,

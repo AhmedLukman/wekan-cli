@@ -4,8 +4,8 @@ This guide is bundled with the installed `wekan` executable, which targets
 **Wekan v13.65 exactly**. Reading guidance is offline and needs no source
 checkout, profile, or credentials.
 
-Wekan v13.65 has known upstream defects. Unexpected errors, incomplete results,
-or inconsistent behavior may come from the server. Check the relevant command
+Unexpected errors, incomplete results, or inconsistent behavior may come
+from the Wekan server. Check the relevant command
 guide and report uncertainty before retrying mutations or attempting workarounds.
 
 ## Discover commands and guidance

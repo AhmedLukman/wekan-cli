@@ -68,7 +68,7 @@ CLI does not retry or repair these requests. Acknowledge the failure and inspect
 source and destination state before deciding on another mutation.
 
 Card copying delegates subtasks, checklists/items, comments, and attachment
-bytes to Wekan. W11-047 is fixed: card, list, swimlane, and board copies await
+bytes to Wekan. Card, list, swimlane, and board copies await
 attachment copying and create independently downloadable files. Live regressions
 start with an actual native upload and compare every copied file's bytes.
 
