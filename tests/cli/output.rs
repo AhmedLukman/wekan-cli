@@ -71,6 +71,239 @@ fn parser_errors_honor_output_overrides_across_command_levels() {
 }
 
 #[test]
+fn malformed_output_preserves_later_options_and_the_separator() {
+    let json = wekan()
+        .args(["board", "get", "--output", "--output", "json"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .get_output()
+        .clone();
+    let error: serde_json::Value = serde_json::from_slice(&json.stderr).unwrap();
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(!message.starts_with("error:"));
+    assert_eq!(message, message.trim_end());
+    wekan()
+        .args(["board", "get", "--output", "--", "--output=json"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::starts_with(format!(
+            "Error [invalid_input]: {message}"
+        )));
+}
+
+#[test]
+fn usage_errors_describe_the_supported_alternatives() {
+    for (args, alternatives) in [
+        (vec!["auth", "login"], vec!["--username", "--email"]),
+        (vec!["auth", "register"], vec!["--username", "--email"]),
+        (
+            vec!["user", "token", "delete", "u"],
+            vec!["--token-stdin", "--all"],
+        ),
+        (
+            vec!["board", "import-zip", "test.zip"],
+            vec!["--board", "--new-board"],
+        ),
+        (
+            vec!["card", "effort", "c", "--board", "b", "--assignee", "u"],
+            vec!["--estimated", "--remaining", "--clear"],
+        ),
+    ] {
+        let output = wekan().args(&args).assert().code(2).get_output().clone();
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(!text.contains("]: error:"));
+        let usage = text
+            .lines()
+            .find(|line| line.starts_with("Usage:"))
+            .unwrap();
+        assert!(
+            usage.contains('|') && alternatives.iter().all(|flag| usage.contains(flag)),
+            "{usage}"
+        );
+    }
+}
+
+#[test]
+fn identity_help_distinguishes_login_from_registration() {
+    for (action, guidance) in [
+        (
+            "login",
+            "Supply either --username or --email, but not both.",
+        ),
+        ("register", "Supply --username, --email or both."),
+    ] {
+        wekan()
+            .args(["auth", action, "--help"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(guidance));
+    }
+}
+
+#[test]
+fn partial_arguments_identify_the_compatible_options() {
+    fn requirements(args: &[&str]) -> String {
+        let output = wekan().args(args).assert().code(2).get_output().clone();
+        let text = String::from_utf8(output.stderr).unwrap();
+        text.split_once("Usage:").unwrap().0.to_owned()
+    }
+    let effort = ["card", "effort", "c", "--board", "b", "--assignee", "u"];
+    let required = requirements(&effort);
+    assert!(required.contains("--estimated and --remaining together"));
+    assert!(required.contains("--clear alone"));
+    for (given, missing) in [
+        ("--remaining", "--estimated"),
+        ("--estimated", "--remaining"),
+    ] {
+        let required = requirements(&[&effort[..], &[given, "1"]].concat());
+        assert!(required.contains(missing), "{required}");
+        assert!(!required.contains("--clear"), "{required}");
+    }
+    let required = requirements(&["board", "import-zip", "file.zip", "--members-mode", "me"]);
+    assert!(required.contains("--new-board"), "{required}");
+    assert!(!required.contains("--board "), "{required}");
+    for option in ["--swimlane", "--list", "--card", "--checklist"] {
+        let required = requirements(&["board", "import-zip", "file.zip", option, "id"]);
+        assert!(required.contains("--board "), "{required}");
+        assert!(!required.contains("--new-board"), "{required}");
+        wekan()
+            .args([
+                "board",
+                "import-zip",
+                "file.zip",
+                option,
+                "id",
+                "--members-mode",
+                "me",
+            ])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains("cannot be used with"));
+    }
+}
+
+#[test]
+fn mapping_files_do_not_suggest_stdin_for_directories() {
+    use super::support::{TestDirectory, add_profile, no_target_cli};
+    let dir = TestDirectory::new("mapping-directory");
+    add_profile(&dir, "default", "http://localhost:9");
+    for args in [
+        vec!["board", "import", "-"],
+        vec!["board", "import-trello", "-", "--format", "json"],
+    ] {
+        no_target_cli(&dir)
+            .args(args)
+            .arg("--members-mapping-file")
+            .arg(&dir.0)
+            .assert()
+            .code(2)
+            .stdout(predicate::str::is_empty())
+            .stderr(predicate::str::contains(
+                "--members-mapping-file must be a regular file",
+            ))
+            .stderr(predicate::str::contains("stdin").not());
+    }
+}
+
+#[test]
+fn missing_files_name_the_correct_input_and_share_one_exit_status() {
+    use super::support::{TestDirectory, add_profile, no_target_cli};
+    let dir = TestDirectory::new("input-errors");
+    add_profile(&dir, "default", "http://localhost:9");
+    let missing = dir.0.join("absent");
+    let file = missing.to_str().unwrap();
+    for (args, label) in [
+        (
+            vec![
+                "api",
+                "request",
+                "POST",
+                "/api/upload",
+                "--body-file",
+                file,
+                "--no-auth",
+                "--yes",
+            ],
+            "body file",
+        ),
+        (
+            vec![
+                "card", "bot-run", "report", "r", "--board", "b", "--card", "c", "--file", file,
+            ],
+            "bot report",
+        ),
+        (
+            vec!["integration", "inbound-email", "submit", "--file", file],
+            "inbound email body",
+        ),
+        (
+            vec![
+                "integration",
+                "inbound-email",
+                "bounce",
+                "postmark",
+                "--file",
+                file,
+                "--headers-file",
+                file,
+            ],
+            "--headers-file",
+        ),
+        (
+            vec!["board", "import", "-", "--attachment-auth-file", file],
+            "--attachment-auth-file",
+        ),
+        (
+            vec!["board", "import", "-", "--members-mapping-file", file],
+            "--members-mapping-file",
+        ),
+        (
+            vec![
+                "board",
+                "import-trello",
+                "-",
+                "--format",
+                "json",
+                "--members-mapping-file",
+                file,
+            ],
+            "--members-mapping-file",
+        ),
+    ] {
+        let output = no_target_cli(&dir)
+            .arg("--output=json")
+            .args(&args)
+            .assert()
+            .code(4)
+            .stdout(predicate::str::is_empty())
+            .get_output()
+            .clone();
+        let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "file_io_error");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains(label), "{args:?}: {message}");
+        assert!(!message.contains("storage credential"));
+    }
+}
+
+#[test]
+fn anonymous_probes_explain_how_to_supply_a_server() {
+    for args in [
+        vec!["auth", "preflight", "login"],
+        vec!["system", "schema-upgrade-status"],
+    ] {
+        wekan()
+            .args(args)
+            .assert()
+            .code(3)
+            .stderr(predicate::str::contains("--server"))
+            .stderr(predicate::str::contains("logout").not());
+    }
+}
+
+#[test]
 fn yes_is_command_local_to_destructive_commands() {
     for arguments in [
         vec!["--yes", "auth", "status"],

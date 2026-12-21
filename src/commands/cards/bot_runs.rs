@@ -38,7 +38,7 @@ pub(crate) async fn dispatch(
     store: &dyn CredentialStore,
 ) -> Result<CommandSuccess, AppError> {
     let BotRunCommand::Report(args) = command;
-    let bytes = crate::commands::imports::acquire(&args.file).await?;
+    let bytes = crate::commands::imports::acquire(&args.file, "the bot report (--file)").await?;
     let update: BotRunUpdate = serde_json::from_slice(&bytes).map_err(|_| {
         AppError::invalid_input("expected a typed bot report JSON object; no request was sent")
     })?;

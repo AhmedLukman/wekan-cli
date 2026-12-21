@@ -60,7 +60,7 @@ These diagnostics apply to typed successes, authentication responses, and
 decoded Wekan error envelopes. For example:
 
 ```json
-{"ok":false,"error":{"code":"protocol_error","message":"the list response contains unknown field at /wipLimit/future","details":{"response_path":"/wipLimit/future","response_error":"unknown_field","http_status":200}}}
+{"ok":false,"error":{"code":"protocol_error","message":"The list response contains an unknown field at /wipLimit/future","details":{"response_path":"/wipLimit/future","response_error":"unknown_field","http_status":200}}}
 ```
 
 Other context and mutation-outcome fields remain applicable. Diagnostics never
@@ -107,6 +107,13 @@ that nothing changed or that retrying is safe. Do not blindly repeat mutations
 or emulate server behavior.
 
 ## Errors
+
+For typed commands, a verified missing resource returns `not_found` (exit 5).
+Wekan can refuse REST access at the Cloud Panel address with a plain-text
+HTTP 404. Typed commands report this refusal as `server_error` (exit 5).
+A missing endpoint or disabled service can also return HTTP 404. Check the
+command and native details before interpreting a `server_error`. Raw API
+requests keep their [HTTP status mapping](api.md).
 
 ### Conditional edits
 

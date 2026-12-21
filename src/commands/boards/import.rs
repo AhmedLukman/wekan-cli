@@ -142,7 +142,7 @@ pub(crate) async fn execute(
         }
         Some(text.into_bytes())
     } else if let Some(path) = args.members_mapping_file {
-        Some(imports::acquire(&path).await?)
+        Some(imports::acquire(&path, "--members-mapping-file").await?)
     } else {
         None
     };
@@ -160,7 +160,8 @@ pub(crate) async fn execute(
     {
         let input = secrets
             .read_storage_secret(SecretSource::File(path), imports::MAX_JSON_BYTES)
-            .await?;
+            .await
+            .map_err(|error| error.with_input_context("--attachment-auth-file"))?;
         Some(serde_json::from_str(input.expose_secret()).map_err(|_| AppError::invalid_input("attachment authentication must contain only optional string fields url, username and token; no request was sent"))?)
     } else {
         None
@@ -174,7 +175,7 @@ pub(crate) async fn execute(
             })
         })
         .transpose()?;
-    let bytes = imports::acquire(&args.input.file).await?;
+    let bytes = imports::acquire(&args.input.file, "the import input").await?;
     let extension = args
         .input
         .file

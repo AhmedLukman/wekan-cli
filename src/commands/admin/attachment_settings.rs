@@ -382,6 +382,7 @@ impl UpdateArgs {
             return Ok(request);
         }
         let s3_secret_access_key = input::secret(
+            "--s3-secret-access-key",
             self.s3_secret_access_key_file,
             self.s3_secret_access_key_stdin,
             secrets,
@@ -389,6 +390,7 @@ impl UpdateArgs {
         .await?
         .map(StorageSecret);
         let azure_account_key = input::secret(
+            "--azure-account-key",
             self.azure_account_key_file,
             self.azure_account_key_stdin,
             secrets,
@@ -396,6 +398,7 @@ impl UpdateArgs {
         .await?
         .map(StorageSecret);
         let azure_connection_string = input::secret(
+            "--azure-connection-string",
             self.azure_connection_string_file,
             self.azure_connection_string_stdin,
             secrets,
@@ -403,6 +406,7 @@ impl UpdateArgs {
         .await?
         .map(StorageSecret);
         let gcs_credentials = input::secret(
+            "--gcs-credentials",
             self.gcs_credentials_file,
             self.gcs_credentials_stdin,
             secrets,
@@ -410,6 +414,7 @@ impl UpdateArgs {
         .await?
         .map(GcsCredentials::text);
         let webdav_password = input::secret(
+            "--webdav-password",
             self.webdav_password_file,
             self.webdav_password_stdin,
             secrets,

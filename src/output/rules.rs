@@ -19,11 +19,19 @@ pub(super) fn created(data: &RuleCreateSuccess) -> String {
     format!("Rule created:\n{}", render_object(data))
 }
 pub(super) fn updated(data: &RuleUpdateSuccess) -> String {
+    if data.submitted_fields.is_empty() {
+        return format!(
+            "No changes requested for rule {} on board {}.",
+            escape_terminal_controls(&data.rule_id),
+            escape_terminal_controls(&data.board_id)
+        );
+    }
     format!("Rule updated:\n{}", render_object(data))
 }
 pub(super) fn deleted(data: &RuleDeleteSuccess) -> String {
     format!(
-        "Rule and its referenced trigger/action deleted:\n{}",
-        render_object(data)
+        "Deleted rule {} on board {}.",
+        escape_terminal_controls(&data.rule_id),
+        escape_terminal_controls(&data.board_id)
     )
 }

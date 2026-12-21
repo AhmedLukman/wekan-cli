@@ -164,7 +164,8 @@ Delete-all revokes every existing session for the selected user, including the
 caller's own session when targeting itself. Live readback confirms the saved
 token array is empty; ordinary password login can create a new session afterward.
 These commands retain profiles and local vault entries. To remove a credential
-that was revoked remotely, run `wekan auth logout --local-only --yes`, then log in.
+that was revoked remotely, run `wekan --profile <NAME> auth logout --local-only`,
+confirm removal and log in again with the same `--profile`.
 Self-targeted delete-all holds the selected credential's mutation lock through
 confirmation and HTTP. A replaced, removed, or expired credential stops the
 request before HTTP; concurrent local logout/login waits until the request ends.
@@ -210,7 +211,9 @@ token material are excluded. Unmapped fields are rejected rather than omitted.
 
 Collection data is `{"users":[...]}` for `user list`, `{"cards":[...]}` for
 `user cards`, and `{"user_id":"...","boards":[...]}` for `user boards`.
-Login actions return `{"action":"disabled|enabled","user":{...}}`.
+Login actions return `{"action":"disabled|enabled","user":{...}}`. The `action`
+field describes the request. Check `user.login_disabled` for the returned state.
+A self-disable request can return `"action":"disabled"` and leave login unchanged.
 The ownership action returns `from_user_id`, `to_user_id`, and the IDs and titles
 of the selected `boards`. Use `wekan board member list --board <BOARD_ID>` to
 check the resulting memberships and their `is_active` and `is_admin` flags.
@@ -218,7 +221,8 @@ Deletion returns `user_id`, `deleted`, `deleted_current_user`,
 `credential_stored`, and `local_credential_removed`; the last three describe
 self-delete cleanup.
 Verified HTTP or embedded status 403 maps to `permission_denied`.
-User lookup, update, login enablement and disablement, ownership transfer, and token deletion map HTTP 404 to `not_found`. If `user current` receives a valid user
+User lookup, update, deletion, login enablement and disablement, ownership transfer,
+token creation and token deletion map a missing user to `not_found` (HTTP 404). If `user current` receives a valid user
 document whose ID differs from the stored credential, it returns
 `credential_store_failed` with exit status 6 so automation can repair the
 credential. Invalid or rejected bearer credentials remain

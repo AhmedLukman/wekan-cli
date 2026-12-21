@@ -24,7 +24,7 @@ const MEMBERSHIP_EFFECT: &str = "Wekan can deactivate your existing membership f
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = format!("Wekan selects boards where the target has an active or inactive administrator membership. {MEMBERSHIP_EFFECT} Targeting yourself can deactivate your membership when another active board administrator exists.")
+    after_help = format!("Wekan selects boards where the target has an active or inactive administrator membership. {MEMBERSHIP_EFFECT} Targeting yourself leaves memberships unchanged and returns an empty board list.")
 )]
 pub struct TakeOwnershipArgs {
     /// Wekan user ID whose board administrator memberships to select.
@@ -43,7 +43,7 @@ pub(super) async fn execute(
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(client_factory, credential_store)?;
     let effect = if args.user_id == context.record().user_id() {
-        "Run the ownership action on your own account? Wekan can deactivate your membership on boards with another active administrator.".to_owned()
+        "Run the ownership action on your own account? Wekan will leave your memberships unchanged and return an empty board list.".to_owned()
     } else {
         format!(
             "Take ownership of boards where user `{}` has an active or inactive administrator membership? {MEMBERSHIP_EFFECT}",

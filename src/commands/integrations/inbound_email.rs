@@ -69,7 +69,8 @@ pub(crate) async fn dispatch(
                 SecretSource::File(path.clone()),
                 crate::commands::imports::MAX_JSON_BYTES,
             )
-            .await?;
+            .await
+            .map_err(|error| error.with_input_context("--headers-file"))?;
         serde_json::from_str(input.expose_secret()).map_err(|_| {
             AppError::invalid_input(
                 "header file must be a JSON object of strings; no request was sent",
@@ -94,7 +95,8 @@ pub(crate) async fn dispatch(
         })?;
         headers.insert(name, value);
     }
-    let bytes = crate::commands::imports::acquire(&input.file).await?;
+    let bytes =
+        crate::commands::imports::acquire(&input.file, "the inbound email body (--file)").await?;
     let client = factory.create()?;
     let result = match &command {
         InboundEmailCommand::Submit(_) => client
@@ -106,5 +108,14 @@ pub(crate) async fn dispatch(
             .await
             .map(|response| CommandSuccess::EmailBounceSubmitted(response.into())),
     };
-    result.map_err(|e| map_client_error(e, &redactor, "inbound email hook"))
+    result.map_err(|e| {
+        let error = map_client_error(e, &redactor, "inbound email hook");
+        if error.code() != crate::error::ErrorCode::AuthenticationRejected {
+            return error;
+        }
+        error.with_message(match command {
+            InboundEmailCommand::Submit(_) => "Wekan rejected the inbound email webhook credentials. Check the configured secret and the headers in --headers-file.",
+            InboundEmailCommand::Bounce(_) => "Wekan rejected the bounce webhook credentials. Check the provider signature or shared secret and the headers in --headers-file.",
+        })
+    })
 }

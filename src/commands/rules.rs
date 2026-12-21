@@ -28,7 +28,7 @@ pub enum RuleCommand {
     Create(create::CreateArgs),
     /// Merge a sparse JSON definition into a rule.
     Update(update::UpdateArgs),
-    /// Delete a rule and its trigger/action, with confirmation or --yes.
+    /// Delete a rule and clean up unused components, with confirmation or --yes.
     Delete(delete::DeleteArgs),
 }
 pub(crate) async fn dispatch(

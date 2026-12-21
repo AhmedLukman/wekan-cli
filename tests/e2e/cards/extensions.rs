@@ -446,6 +446,42 @@ pub(super) async fn verify_complete_create_and_update(
     .unwrap() else {
         panic!("expected list creation");
     };
+    for (dest_list, lane, resource) in [
+        (
+            "missing",
+            destination_board.default_swimlane_id.as_str(),
+            "destination list",
+        ),
+        (
+            cross_list.list_id.as_str(),
+            "missing",
+            "destination swimlane",
+        ),
+    ] {
+        let error = execute_live_card(
+            app,
+            server,
+            &[
+                "update",
+                card_id,
+                "--board",
+                &board.board_id,
+                "--list",
+                &destination_list.list_id,
+                "--new-board-id",
+                &destination_board.board_id,
+                "--new-list-id",
+                dest_list,
+                "--new-swimlane-id",
+                lane,
+            ],
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::NotFound, "{error:?}");
+        assert_eq!(error.details().http_status, Some(404));
+        assert!(error.message().contains(resource), "{error:?}");
+    }
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()

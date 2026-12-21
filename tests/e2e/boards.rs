@@ -401,6 +401,22 @@ async fn complete_board_lifecycle_matches_wekan_v13_65() {
         panic!("expected board-detail output")
     };
     assert_eq!(renamed_board.title, renamed_title);
+    let stale = execute_live_board(
+        &app,
+        &server,
+        &[
+            "rename",
+            &private_created.board_id,
+            "--title",
+            "Rejected",
+            "--revision",
+            "999999999999999999",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale.details().http_status, Some(412));
+    assert!(stale.message().contains("stale"));
 
     for board_id in [
         &private_created.board_id,
@@ -437,6 +453,26 @@ async fn complete_board_lifecycle_matches_wekan_v13_65() {
         .await
         .expect_err("a deleted board must be reported as missing");
     assert_eq!(missing_board.code(), ErrorCode::NotFound);
+    let board = private_created.board_id.as_str();
+    for args in [
+        vec!["board", "rename", board, "--title", "Missing"],
+        vec!["board", "delete", board, "--yes"],
+        vec!["list", "list", "--board", board],
+        vec!["list", "create", "--board", board, "--title", "Missing"],
+        vec!["swimlane", "list", "--board", board],
+        vec!["swimlane", "create", "--board", board, "--title", "Missing"],
+        vec!["comment", "list", "--board", board],
+        vec!["card", "count", "--board", board],
+        vec!["card", "count", "--board", board, "--list", "missing"],
+        vec!["card", "list", "--board", board],
+        vec!["card", "list", "--board", board, "--list", "missing"],
+        vec!["card", "list", "--board", board, "--swimlane", "missing"],
+    ] {
+        let error = live::run(&app, &server, &args).await.unwrap_err();
+        assert_eq!(error.details().http_status, Some(404), "{args:?}");
+        assert_eq!(error.code(), ErrorCode::NotFound, "{args:?}");
+        assert!(error.message().contains("board"));
+    }
     assert_eq!(missing_board.details().http_status, Some(404));
     assert_eq!(missing_board.details().wekan_status_code, None);
     assert_eq!(

@@ -3,6 +3,34 @@ use crate::command_result::{
     CommentCollectionSuccess, CommentCreateSuccess, CommentDeleteSuccess, CommentDetail,
 };
 
+pub(super) fn render_board_comments(data: &crate::command_result::BoardComments) -> String {
+    if data.comments.is_empty() {
+        return format!(
+            "No comments found on board {}.",
+            escape_terminal_controls(&data.board_id)
+        );
+    }
+    let mut lines = vec!["ID  TEXT  AUTHOR  CARD  PARENT  CREATED  MODIFIED".to_owned()];
+    lines.extend(data.comments.iter().map(|comment| {
+        [
+            comment.comment_id.as_str(),
+            &comment.text,
+            &comment.author_id,
+            &comment.card_id,
+            &comment.parent_id,
+            comment.created_at.as_deref().unwrap_or(""),
+            comment.modified_at.as_deref().unwrap_or(""),
+        ]
+        .into_iter()
+        .map(escape_terminal_controls)
+        .collect::<Vec<_>>()
+        .join("  ")
+        .trim_end()
+        .to_owned()
+    }));
+    lines.join("\n")
+}
+
 pub(super) fn render_comment_collection(data: &CommentCollectionSuccess) -> String {
     if data.comments.is_empty() {
         return format!(

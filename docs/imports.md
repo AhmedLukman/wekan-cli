@@ -38,8 +38,9 @@ values, and unknown response fields fail with `protocol_error`.
 
 **Any ZIP board failure returns `batch_incomplete` (exit 5)** even though Wekan
 returns HTTP 200. All returned IDs and failures remain available in
-`error.details.trello_import_result` and human error output. Failed imports can
-leave additional boards whose IDs were not returned, including JSON failures
+`error.details.trello_import_result` and human error output. The summary counts
+returned board IDs and failures separately. It lists IDs only when Wekan returns
+them. Failed imports can leave boards whose IDs were omitted, including JSON failures
 with HTTP 400. Errors after submission preserve native diagnostics and
 `retry_safe: false`. Inspect saved state before another import; no rollback or
 automatic retry occurs.

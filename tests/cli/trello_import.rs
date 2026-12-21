@@ -255,8 +255,9 @@ async fn executable_imports_preserve_input_and_render_complete_and_partial_outco
                 assert!(details.get("outcome_unknown").is_none());
                 assert_eq!(details["retry_safe"], false);
             } else {
-                assert!(stderr.contains("Failed boards: 1"));
-                assert!(stderr.contains("Board IDs:"));
+                assert!(stderr.contains("1 failed."));
+                assert_eq!(stderr.contains("Board IDs:"), ids != json!([]));
+                assert!(!stderr.contains("Imported Trello boards."));
             }
             server.verify().await;
             server.reset().await;

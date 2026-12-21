@@ -6,14 +6,9 @@ use crate::{
         CancellationSuccess, CommandSuccess, CustomFieldItemDeleteMode,
         CustomFieldItemDeleteSuccess, DestructiveOperation,
     },
-    commands::{
-        authenticated::AuthenticatedContext,
-        client_error::map_scoped_resource_error,
-        credential_ops::{lock_credential_mutation, map_credential_load_error},
-    },
+    commands::{authenticated::AuthenticatedContext, client_error::map_scoped_resource_error},
     credentials::CredentialStore,
-    error::{AppError, ErrorCode},
-    exit_code::StableExitCode,
+    error::AppError,
     input::{
         ConfirmationArgs, ConfirmationDecision, ConfirmationProvider, ConfirmationRequest,
         confirm_or_skip, escape_terminal_text,
@@ -30,11 +25,11 @@ pub struct DeleteArgs {
     #[arg(long = "board", value_parser = non_empty, help_heading = "Target")]
     pub board_id: String,
 
-    /// Wekan custom-field ID to permanently delete.
+    /// ID of the custom field containing the dropdown item.
     #[arg(long = "custom-field", value_parser = non_empty, help_heading = "Target")]
     pub custom_field_id: String,
 
-    /// Wekan dropdown item ID.
+    /// ID of the dropdown item to delete.
     #[arg(value_parser = non_empty, help_heading = "Target")]
     pub item_id: String,
 
@@ -49,26 +44,7 @@ pub(super) async fn execute(
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
     let context = AuthenticatedContext::load(client_factory, credential_store)?;
-    let credential_mutation =
-        lock_credential_mutation(credential_store, context.credential_target())?;
-    let guarded_record = credential_mutation
-        .load()
-        .map_err(map_credential_load_error)?
-        .ok_or_else(|| {
-            AppError::new(
-                ErrorCode::CredentialNotFound,
-                "the credential used to prepare this request is no longer stored",
-                StableExitCode::Credential,
-            )
-        })?;
-    if !guarded_record.matches(context.record()) {
-        return Err(AppError::new(
-            ErrorCode::CredentialStoreFailed,
-            "the stored credential changed while preparing custom-field deletion; no HTTP request was sent",
-            StableExitCode::Credential,
-        )
-        .with_credential_stored(true));
-    }
+    let credential_mutation = context.guard_deletion(credential_store, "dropdown item deletion")?;
     let request = ConfirmationRequest::new(
         DestructiveOperation::CustomFieldItemDelete,
         format!(

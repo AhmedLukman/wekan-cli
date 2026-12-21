@@ -23,6 +23,7 @@ use secrecy::ExposeSecret;
 use time::OffsetDateTime;
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("scope").args(["token_stdin", "all"]).required(true)))]
 #[command(
     after_help = "Single-token deletion accepts the stored token hash (base64-encoded SHA-256). Local credentials are retained."
 )]
@@ -31,7 +32,7 @@ pub struct DeleteArgs {
     #[arg(value_parser = super::super::non_empty)]
     user_id: String,
     /// Read the stored token hash from UTF-8 stdin, removing one final LF or CRLF.
-    #[arg(long, required_unless_present = "all", conflicts_with = "all")]
+    #[arg(long)]
     token_stdin: bool,
     /// Request deletion of every token for this user.
     #[arg(long)]

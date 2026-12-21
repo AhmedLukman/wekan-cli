@@ -97,7 +97,7 @@ pub(crate) async fn execute(
                 }
                 Some(text.into_bytes())
             } else if let Some(path) = args.members_mapping_file {
-                Some(imports::acquire(&path).await?)
+                Some(imports::acquire(&path, "--members-mapping-file").await?)
             } else {
                 None
             };
@@ -110,7 +110,7 @@ pub(crate) async fn execute(
                     })
                 })
                 .transpose()?;
-            let bytes = imports::acquire(&args.input.file).await?;
+            let bytes = imports::acquire(&args.input.file, "the import input").await?;
             let board = serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
                 AppError::invalid_input(
                     "expected a UTF-8 JSON Trello board object; no request was sent",
@@ -198,7 +198,7 @@ pub(crate) async fn execute(
     {
         return Err(AppError::new(
             ErrorCode::BatchIncomplete,
-            "Wekan reported failed Trello boards; inspect trello_import_result before retrying",
+            "Wekan reported import failures. Check the board results and saved state before retrying.",
             StableExitCode::Server,
         )
         .with_details(ErrorDetails {

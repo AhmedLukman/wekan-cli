@@ -57,7 +57,11 @@ fn every_command_has_text_help_and_structured_usage_errors() {
                 .unwrap_or_else(|error| panic!("{label}: {error}: {output:?}"));
             assert_eq!(envelope["ok"], false, "{label}");
             assert_eq!(envelope["error"]["code"], "invalid_input", "{label}");
-            assert!(envelope["error"]["message"].is_string(), "{label}");
+            let message = envelope["error"]["message"]
+                .as_str()
+                .expect("usage message");
+            assert!(!message.starts_with("error:"), "{label}: {message}");
+            assert_eq!(message, message.trim_end(), "{label}");
             assert_eq!(envelope["error"]["details"], json!({}), "{label}");
             assert!(envelope.get("data").is_none(), "{label}");
         }

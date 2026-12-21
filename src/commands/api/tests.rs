@@ -1115,10 +1115,8 @@ async fn structured_output_rejects_large_bodies_and_directs_callers_to_raw() {
             .is_none()
     );
     assert!(value["error"]["details"].get("outcome_unknown").is_none());
-    assert!(
-        value["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("do not retry")
-    );
+    let message = value["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Do not retry"));
+    assert!(!message.contains("rerun"));
+    assert!(!message.contains("--output raw"));
 }

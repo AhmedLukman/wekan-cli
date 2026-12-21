@@ -51,7 +51,8 @@ semantics are unsafe for a command that can inject managed credentials.
 Choose at most one body source:
 
 - `--body TEXT` sends UTF-8 bytes;
-- `--body-file PATH` streams file bytes and supplies its exact Content-Length;
+- `--body-file PATH` streams file bytes and supplies its exact Content-Length.
+  Failure to open or inspect the file returns `file_io_error` (exit 4) before HTTP.
 - `--body-stdin` streams standard input;
 - `--json JSON` validates the value and defaults Content-Type to
   `application/json` when no Content-Type header was supplied.
@@ -96,7 +97,9 @@ values remain separate array entries. A non-2xx JSON error stores this same
 response object in `error.details.response`.
 
 Human and JSON modes retain the 1 MiB structured-response limit. Use
-`--output raw` for larger or byte-sensitive bodies. Exceeding the limit returns
+`--output raw` on the initial request for larger or byte-sensitive bodies.
+Only repeat safe reads to obtain a larger response. After a mutation, check the
+saved state before taking further action. Exceeding the limit returns
 `api_response_too_large`, includes `response_limit_bytes`, and records the known
 HTTP status and whether it was successful. The same
 metadata applies when structured response streaming fails before the body is

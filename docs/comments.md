@@ -42,8 +42,13 @@ must be RFC3339 date-times. List and get preserve the returned text, including
 U+0085.
 
 A missing individual comment returns HTTP 404 and the CLI error `not_found`.
-Listing or creating comments for a
-nonexistent card, or a card outside the selected board, returns HTTP 404.
+Listing or creating comments for a card missing from the selected board also
+returns HTTP 404 and `not_found`.
+
+**Check the board and card IDs before creating a comment.** Wekan v13.65 can
+disable your account after rejecting a comment on a missing card, even if you
+are a site administrator. Later requests can return HTTP 401. A site administrator
+can check the account status. See [W13-007](compatibility.md).
 
 ## Verified Wekan behavior
 
@@ -68,8 +73,7 @@ cancellation operation `comment_delete`.
 
 `wekan comment update COMMENT_ID --board BOARD_ID --card CARD_ID --text TEXT`
 replaces comment text through the native PUT operation. Wekan applies its
-author, board administrator, and restricted-editing rules. Listing or creating
-comments for a nonexistent card returns HTTP 404.
+author, board administrator, and restricted-editing rules.
 
 ## Synchronization metadata
 

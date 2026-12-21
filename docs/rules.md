@@ -152,7 +152,9 @@ are represented as null. Creation returns `board_id`, `rule_id`, `trigger_id`,
 and `action_id`. Update returns `board_id`, `rule_id`, `submitted_fields`
 (in title/enabled/trigger/action order).
 Deletion returns `board_id`, `rule_id`, and `deleted: true` after the native
-handler completes removal of the rule and its referenced documents.
+handler deletes the rule. Wekan removes a trigger or action only when no
+other rule references it. An empty `rule update --rule '{}'` reports that no
+changes were requested.
 
 Deletion prompts on a terminal or accepts `--yes`; a decline returns the usual
 cancellation result with operation `rule_delete`. Credentials are rechecked

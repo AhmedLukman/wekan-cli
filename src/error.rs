@@ -183,6 +183,16 @@ impl AppError {
         )
     }
 
+    pub(crate) fn with_input_context(mut self, input: &str) -> Self {
+        self.message = format!("{input}: {}", self.message);
+        self
+    }
+
+    pub(crate) fn with_message(mut self, message: impl Into<String>) -> Self {
+        self.message = message.into();
+        self
+    }
+
     pub fn with_details(mut self, details: ErrorDetails) -> Self {
         self.details = Box::new(details);
         self

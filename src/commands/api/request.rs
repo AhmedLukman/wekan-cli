@@ -282,12 +282,13 @@ async fn send_request(
     let query = args.query_pairs();
     let headers = args.request_headers();
     let payload = match args.request_body() {
-        Some(source) => Some(
-            source
-                .acquire()
-                .await
-                .map_err(|error| AppError::invalid_input(error.to_string()))?,
-        ),
+        Some(source) => Some(source.acquire().await.map_err(|error| {
+            AppError::new(
+                ErrorCode::FileIoError,
+                error.to_string(),
+                StableExitCode::Transport,
+            )
+        })?),
         None => None,
     };
     let (body, content_length) = payload

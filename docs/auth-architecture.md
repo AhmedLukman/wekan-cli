@@ -259,11 +259,11 @@ sequenceDiagram
     Handler-->>Caller: Secret-free status envelope
 ```
 
-A missing or expired record stops before HTTP. Wekan v13.65 serializes an
-invalid-token error with `statusCode: 401` inside HTTP 200; the client preserves
-both statuses and the handler returns `authentication_rejected`. Status never
-saves, removes, or repairs a credential. An expired or rejected entry must be
-removed with `auth logout --local-only` before login can create a replacement.
+A missing or expired record stops before HTTP. Wekan v13.65 rejects a revoked
+token with HTTP 401. The handler returns `authentication_rejected` and preserves
+the credential. To replace an expired or revoked entry, run
+`wekan --profile <NAME> auth logout --local-only`, confirm removal, then log in
+again with the same profile.
 
 ## Successful logout sequences
 
@@ -422,7 +422,7 @@ flowchart TD
     expiry -- Yes --> request[GET api/user]
     request --> response{Observed result}
     response -- Transport/redirect --> transport[transport error<br/>exit 4]
-    response -- HTTP 200 + embedded 401 --> rejected[authentication_rejected<br/>exit 5]
+    response -- HTTP 401 --> rejected[authentication_rejected<br/>exit 5]
     response -- Other Wekan error --> servererr[server_error<br/>exit 5]
     response -- Malformed/oversized --> protocol[protocol_error<br/>exit 4]
     response -- Valid user --> match{Remote ID matches stored ID?}

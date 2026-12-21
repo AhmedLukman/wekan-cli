@@ -269,12 +269,12 @@ pub(super) async fn execute(
         )
         .await
         .map_err(|error| match error {
-            UpdateCardError::Client(error) => map_client_error_with_not_found(
+            UpdateCardError::Client(error) => card_update_error(map_client_error_with_not_found(
                 error,
                 &redactor,
                 "card update",
-                "the requested Wekan card was not found in that board list",
-            ),
+                "Wekan could not apply the card update. Check the card's current state and the submitted fields.",
+            )),
             UpdateCardError::EntryRequirements(error) => AppError::new(
                 ErrorCode::ServerError,
                 "the destination list requires additional card fields",
@@ -430,6 +430,30 @@ fn vote_json(value: &str) -> Result<CardVoteInput, String> {
 fn poker_json(value: &str) -> Result<CardPokerInput, String> {
     let poker: CardPokerInput = json_input(value)?;
     Ok(poker)
+}
+
+fn card_update_error(error: AppError) -> AppError {
+    let details = error.details();
+    let message = match (details.http_status, details.server_error.as_deref()) {
+        (Some(404), Some("Destination list not found or does not belong to destination board")) => {
+            "The destination list was not found on the destination board."
+        }
+        (
+            Some(404),
+            Some("Destination swimlane not found or does not belong to destination board"),
+        ) => "The destination swimlane was not found on the destination board.",
+        (Some(404), Some("Card not found")) => "The card was not found in the selected list.",
+        (Some(400), Some(text)) if text.starts_with("listId does not belong to this board.") => {
+            "The destination list does not belong to this board. For a cross-board move, supply --new-board-id, --new-list-id and --new-swimlane-id."
+        }
+        (Some(400), Some(text))
+            if text.starts_with("swimlaneId does not belong to this board.") =>
+        {
+            "The destination swimlane does not belong to this board. For a cross-board move, supply --new-board-id, --new-list-id and --new-swimlane-id."
+        }
+        _ => return error,
+    };
+    error.with_message(message)
 }
 
 fn card_color(value: &str) -> Result<String, String> {

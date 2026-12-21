@@ -24815,8 +24815,10 @@ actions:
         description: Rule not found.
 
 - target: $["paths"]["/api/boards/{board}/rules/{rule}"]["delete"]
-  description: Wekan v13.65 native resource lookup and mutation routes.
+  description: Wekan v13.65 server/lib/ruleHistory.js, verified by tests/e2e/rules.rs.
   update:
+    summary: Remove an automation rule and clean up unused components
+    description: Wekan deletes the rule and removes its trigger and action only if no other rule uses them.
     responses:
       '404':
         description: Rule not found.
@@ -27856,6 +27858,8 @@ actions:
           - results
       '400':
         description: Invalid batch size or input.
+      '404':
+        description: Board not found. Wekan returns HTML before it processes individual edits.
 - target: $["paths"]
   description: Wekan v13.65 server/routes/cardFieldHistory.js, verified by tests/e2e/resource_metadata.rs.
   update:
@@ -29437,11 +29441,19 @@ actions:
       examples:
         application/json:
           error: since must be an ISO timestamp with a time zone
+- target: $["paths"]["/api/boards/{board}/cards/{card}/comments"]["post"]
+  description: Wekan v13.65 server/models/cardComments.js, models/lib/commentCardBoundary.js and server/lib/blockOnSecurityEvent.js. Verified by tests/e2e/comments.rs.
+  update:
+    x-wekan-defects:
+    - id: W13-007
+      behavior: Creating a comment on a missing card can disable the caller's login after returning HTTP 404. Subsequent requests return HTTP 401.
+      source: https://github.com/wekan/wekan/blob/v13.65/server/models/cardComments.js#L215-L218
+      liveRegression: tests/e2e/comments.rs
 - target: $["paths"]["/api/boards/{board}/cards/{card}/comments"]["post"]["responses"]
   description: Wekan v13.65 server/models/cardComments.js.
   update:
     '404':
-      description: Card or parent comment not found.
+      description: Card or parent comment not found. A missing card can cause Wekan to disable the caller's account.
       schema:
         $ref: '#/definitions/ErrorResponse'
       examples:
@@ -31759,3 +31771,83 @@ actions:
   description: Wekan v13.65 tests/openProjectImport.test.cjs and tests/e2e/exports.rs verify explicitly cleared backlog positions.
   update:
     x-nullable: true
+- target: $["paths"]["/api/user"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/auth.rs.
+  update:
+    '401':
+      description: Wekan rejected the session credential.
+- target: $["paths"]["/api/boards/{board}/cards/{card}/bot-runs/{run}"]["post"]["responses"]
+  description: Wekan v13.65 server/bots.js, verified by tests/e2e/native_hooks.rs.
+  update:
+    '404':
+      description: Bot run not found.
+- target: $["paths"]["/api/inbound-email"]["post"]["responses"]
+  description: Wekan v13.65 server/routes/inboundEmail.js, verified by tests/e2e/native_hooks.rs.
+  update:
+    '401':
+      description: Missing or incorrect inbound webhook secret.
+- target: $["paths"]["/api/inbound-email/bounces/{provider}"]["post"]["responses"]
+  description: Wekan v13.65 server/emailBounces.js, verified by tests/e2e/native_hooks.rs.
+  update:
+    '401':
+      description: The provider signature or shared secret was rejected.
+- target: $["paths"]["/api/boards/{board}/cards/{card}/comments"]["get"]["responses"]
+  description: Wekan v13.65 server/models/cardComments.js, verified by tests/e2e/comments.rs.
+  update:
+    '404':
+      description: Card not found on this board.
+- target: $["paths"]["/api/boards/{board}/cards"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js and server/apiMiddleware.js. Verified with tests/e2e/boards.rs and the Cloud Panel host on an isolated v13.65 server.
+  update:
+    '404':
+      description: Missing board (HTML) or REST access refused at the Cloud Panel address (plain text).
+- target: $["paths"]["/api/boards/{board}/lists/{list}/cards"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js and server/apiMiddleware.js. Verified with tests/e2e/boards.rs and the Cloud Panel host on an isolated v13.65 server.
+  update:
+    '404':
+      description: Missing board (HTML) or REST access refused at the Cloud Panel address (plain text).
+- target: $["paths"]["/api/boards/{board}/swimlanes/{swimlane}/cards"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js and server/apiMiddleware.js. Verified with tests/e2e/boards.rs and the Cloud Panel host on an isolated v13.65 server.
+  update:
+    '404':
+      description: Missing board (HTML) or REST access refused at the Cloud Panel address (plain text).
+- target: $["paths"]["/api/boards/{board}/comments"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/cards_count"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/lists/{list}/cards_count"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/lists"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/lists"]["post"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/swimlanes"]["get"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/swimlanes"]["post"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.
+- target: $["paths"]["/api/boards/{board}/title"]["put"]["responses"]
+  description: Wekan v13.65 server/authentication.js, verified by tests/e2e/boards.rs.
+  update:
+    '404':
+      description: Board not found.

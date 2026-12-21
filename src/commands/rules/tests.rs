@@ -233,6 +233,13 @@ async fn commands_map_full_results_and_sparse_updates_with_one_native_request() 
             Some(json!({"title":"","trigger":{"listName":null},"action":{}})),
         ),
         (
+            vec!["update", "r", "--rule", "{}"],
+            "PUT",
+            json!({"_id":"r"}),
+            json!({"board_id":"b","rule_id":"r","submitted_fields":[]}),
+            Some(json!({})),
+        ),
+        (
             vec!["delete", "r", "--yes"],
             "DELETE",
             json!({"_id":"r"}),
@@ -260,8 +267,12 @@ async fn commands_map_full_results_and_sparse_updates_with_one_native_request() 
         assert_eq!(data(&result), expected);
         let human = render_success(OutputFormat::Human, &result);
         assert!(!human.is_empty());
-        if verb == "PUT" {
+        if verb == "PUT" && expected["submitted_fields"] == json!([]) {
+            assert_eq!(human, "No changes requested for rule r on board b.");
+        } else if verb == "PUT" {
             assert!(human.starts_with("Rule updated:"));
+        } else if verb == "DELETE" {
+            assert_eq!(human, "Deleted rule r on board b.");
         }
         server.verify().await;
         assert_eq!(server.received_requests().await.unwrap().len(), 1);

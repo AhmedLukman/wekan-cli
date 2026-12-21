@@ -22,7 +22,7 @@ use time::OffsetDateTime;
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Deletion requires confirmation or --yes and removes the rule together with its referenced trigger/action. A rule absent from the selected board returns HTTP 404."
+    after_help = "Deletion requires confirmation or --yes. Wekan removes the trigger and action only when no other rule uses them. A rule absent from the selected board returns HTTP 404."
 )]
 pub struct DeleteArgs {
     #[command(flatten)]

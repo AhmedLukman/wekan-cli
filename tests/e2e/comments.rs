@@ -461,7 +461,7 @@ async fn complete_comment_lifecycle_matches_wekan_v13_65() {
     assert_eq!(missing.details().server_reason, None);
 
     let nonexistent_card_id = format!("missing-card-{nonce}");
-    let (_boundary_probe_dir, boundary_probe, _) = register_live_board_role(
+    let (_boundary_probe_dir, boundary_probe, probe_id) = register_live_board_role(
         &server,
         &canonical_server,
         &admin_token,
@@ -497,12 +497,47 @@ async fn complete_comment_lifecycle_matches_wekan_v13_65() {
         let error = execute_live_comment(actor, &server, &arguments)
             .await
             .expect_err("a nonexistent card must reject comment listing and insertion");
+        assert_eq!(error.code(), ErrorCode::NotFound);
+        assert_eq!(
+            error.message().contains("disabled your account"),
+            arguments[0] == "create"
+        );
         assert_eq!(error.details().http_status, Some(404));
         assert_eq!(
             error.details().server_error.as_deref(),
             Some("Card not found")
         );
     }
+
+    // W13-007. Wekan records a blocked comment insertion even for an absent card.
+    let state = attachment_fixtures::fixture_command(
+        "mongodb",
+        "mongosh",
+        r#"
+        const users = db.getSiblingDB('wekan').users;
+        for (let i = 0; i < 50; i++) {
+            const u = users.findOne({_id:p.id}, {loginDisabled:1, 'services.securityBlock.source':1});
+            if (u.loginDisabled || i === 49) {
+                print(JSON.stringify({disabled:u.loginDisabled, source:u.services?.securityBlock?.source}));
+                break;
+            }
+            sleep(100);
+        }"#,
+        &serde_json::json!({"id":probe_id}),
+    );
+    assert_eq!(
+        state,
+        serde_json::json!({"disabled":true,"source":"rest:comment-insert"})
+    );
+    let rejected = live::run(&boundary_probe, &server, &["auth", "status"])
+        .await
+        .unwrap_err();
+    assert_eq!(rejected.details().http_status, Some(401));
+    assert!(
+        rejected
+            .message()
+            .contains("wekan --profile default auth logout --local-only")
+    );
 
     let (_normal_directory, normal_app, _) = register_live_board_role(
         &server,

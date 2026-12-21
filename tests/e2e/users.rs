@@ -644,6 +644,7 @@ async fn complete_user_flow_matches_wekan_v13_65() {
         let repeat = execute_live_user(&admin_app, &server, &["delete", user_id, "--yes"])
             .await
             .expect_err("a deleted user no longer matches the native selector");
+        assert_eq!(repeat.code(), ErrorCode::NotFound);
         assert_eq!(repeat.details().http_status, Some(404));
     }
     let member_local_cleanup = Cli::try_parse_from([

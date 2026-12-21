@@ -44,7 +44,8 @@ wekan card bulk update --board BOARD --cards-file edits.json
 
 Supply one of `--cards <JSON>`, `--cards-file <PATH>` or `--cards-stdin`.
 Use an array of 1 to 500 edits. Keep revision strings exactly as read from
-`card get`. Put `customFields` beside `fields`. Wekan rejects an edit with
+`card get`. A missing board returns `not_found` (HTTP 404, exit 5) before Wekan
+processes individual edits. Put `customFields` beside `fields`. Wekan rejects an edit with
 `customFields` inside `fields`. Each edit, its `fields` value and each entry
 in `customFields` must be JSON objects. The CLI rejects positional arrays
 before sending any edits.

@@ -173,7 +173,7 @@ fn status_only_exposes_retry_metadata_for_rate_limits() {
 }
 
 #[test]
-fn rejected_credentials_require_removal_before_login() {
+fn rejected_credentials_preserve_the_authentication_error() {
     let token = SecretString::from("status-token".to_owned());
     let redactor = Redactor::with_secret(&token);
     let errors = [
@@ -204,8 +204,7 @@ fn rejected_credentials_require_removal_before_login() {
 
     for error in errors {
         assert_eq!(error.code(), ErrorCode::AuthenticationRejected);
-        assert!(error.message().contains("auth logout --local-only"));
-        assert!(error.message().contains("then log in again"));
+        assert_eq!(error.message(), "Wekan rejected the stored credential.");
     }
 }
 
@@ -255,7 +254,7 @@ async fn expired_credentials_return_expiry_without_http() {
         Some("2000-01-02T03:04:05Z")
     );
     assert!(error.message().contains("auth logout --local-only"));
-    assert!(error.message().contains("then log in again"));
+    assert!(error.message().contains("--profile default auth login"));
 }
 
 #[tokio::test]

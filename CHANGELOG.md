@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Typed commands now return `not_found` for previously misclassified missing users, boards, cards, parent comments, assignees and bot runs. These cases previously returned `server_error`. HTTP 404 and exit 5 are unchanged.
+- Failures opening or inspecting `api request --body-file` now return `file_io_error` and exit 4. Invalid arguments still return `invalid_input` and exit 2.
+- Human output uses consistent card and comment lists, singular and plural counts, empty states and bulk update totals. JSON success fields are unchanged.
+
+### Fixed
+
+- Credential recovery keeps the selected profile and explains confirmation. Inbound email failures point to provider credentials, and public probes explain how to supply a server.
+- The CLI distinguishes a Cloud Panel REST refusal from a missing board. Failed card edits suggest checking a destination only when Wekan identifies a move error.
+- Oversized raw API responses no longer suggest repeating a mutation. Stale revisions, rejected board administrator changes, disabled assignee effort and invalid card destinations explain the cause.
+- Trello imports report successful and failed counts. Empty updates, self-targeted account actions and deletion of rules with shared components describe what Wekan actually did.
+- Usage errors show valid argument alternatives, identify the affected input and avoid duplicate error labels. Malformed `--output` arguments respect the final selection and the `--` separator.
+- `comment create` warns that Wekan v13.65 can disable your account when the card is missing from the selected board.
+
 ## [4.0.0] - 2026-12-20
 
 ### Breaking changes

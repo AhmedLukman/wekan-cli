@@ -131,6 +131,47 @@ async fn complete_card_lifecycle_matches_wekan_v13_65() {
         panic!("expected card creation output")
     };
 
+    for (option, destination) in [
+        ("--list-id", "destination list"),
+        ("--swimlane-id", "destination swimlane"),
+    ] {
+        let error = execute_live_card(
+            &app,
+            &server,
+            &[
+                "update",
+                &parent.card_id,
+                "--board",
+                &board.board_id,
+                "--list",
+                &list.list_id,
+                option,
+                "missing",
+            ],
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.details().http_status, Some(400));
+        assert_eq!(error.code(), ErrorCode::ServerError);
+        assert!(error.message().contains(destination), "{error:?}");
+    }
+    let disabled = execute_live_card(
+        &app,
+        &server,
+        &[
+            "effort",
+            &parent.card_id,
+            "--board",
+            &board.board_id,
+            "--assignee",
+            &admin_id,
+            "--clear",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(disabled.details().http_status, Some(409));
+    assert!(disabled.message().contains("disabled"));
     extensions::verify_complete_create_and_update(&app, &server, &board, &list, &parent.card_id)
         .await;
 

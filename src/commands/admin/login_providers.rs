@@ -65,7 +65,13 @@ pub(crate) async fn oauth(
     let context = AuthenticatedContext::load(factory, store)?;
     let submitted_secret = match &command {
         OauthProviderCommand::Update(args) => {
-            super::input::secret(args.secret_file.clone(), args.secret_stdin, secrets).await?
+            super::input::secret(
+                "--secret",
+                args.secret_file.clone(),
+                args.secret_stdin,
+                secrets,
+            )
+            .await?
         }
         OauthProviderCommand::Get => None,
     };

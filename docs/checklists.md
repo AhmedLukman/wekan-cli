@@ -94,9 +94,9 @@ date-times.
 Creation data includes the requested board/card scope and returned checklist ID,
 or the checklist scope and returned item ID. Update data includes all scope IDs,
 `item_id`, and `submitted_fields`, ordered `due_at`, `title`, then `is_finished`. Empty
-updates return `submitted_fields: []`. Human output reports the completed
-update. Deletion data includes the same scope IDs,
-`deleted: true`, and `delete_mode: "hard"`.
+updates return `submitted_fields: []` and the human summary says that no changes
+were requested. Deletion data includes the same scope IDs, `deleted: true`,
+and `delete_mode: "hard"`.
 
 ## Verified Wekan v13.65 behavior
 

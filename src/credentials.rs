@@ -46,7 +46,7 @@ pub trait SecretInputProvider: Send + Sync {
     fn read_storage_secret(&self, _source: SecretSource, _limit: usize) -> SecretInputFuture<'_> {
         Box::pin(async {
             Err(crate::error::AppError::invalid_input(
-                "storage credential input is unavailable",
+                "secret input is unavailable",
             ))
         })
     }

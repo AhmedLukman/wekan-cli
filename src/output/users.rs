@@ -211,7 +211,7 @@ pub(super) fn render_user_login_change(data: &UserLoginChangeSuccess) -> String 
             if data.user.login_disabled == Some(true) {
                 "Disabled login for"
             } else {
-                "Login-disable request left unchanged"
+                "Wekan left login unchanged for"
             }
         }
         crate::command_result::UserLoginAction::Enabled => "Enabled login for",

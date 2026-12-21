@@ -234,6 +234,27 @@ async fn native_bot_and_inbound_email_routes_match_wekan_v13_65() {
     .await
     .unwrap_err();
     assert_eq!(error.details().http_status, Some(400));
+    let missing = run(
+        &app,
+        &server,
+        &[
+            "card",
+            "bot-run",
+            "report",
+            "missing",
+            "--board",
+            board_id,
+            "--card",
+            card_id,
+            "--file",
+            report.to_str().unwrap(),
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(missing.code(), ErrorCode::NotFound);
+    assert_eq!(missing.details().http_status, Some(404));
+    assert!(missing.message().contains("bot run"));
     let address = format!("board+{address_token}@example.invalid");
     let email = directory.path().join("email.json");
     fs::write(&email,serde_json::to_vec(&json!({"From":"Sender <sender@example.invalid>","To":address,"Subject":"Inbound card","TextBody":"Original message bytes","MessageID":format!("<json-{nonce}@example.invalid>")})).unwrap()).unwrap();
@@ -331,6 +352,34 @@ async fn native_bot_and_inbound_email_routes_match_wekan_v13_65() {
     .await
     .unwrap();
     assert_eq!(receipt, json!({"ok":true,"recorded":1}));
+    mongo(
+        "db.getSiblingDB('wekan').settings.updateOne({},{$set:{'inboundMail.webhookSecretSet':true,'inboundMail.webhookSecret':p.secret}});print('{}');",
+        json!({"secret":bounce_secret}),
+    );
+    for args in [
+        vec![
+            "integration",
+            "inbound-email",
+            "submit",
+            "--file",
+            email.to_str().unwrap(),
+        ],
+        vec![
+            "integration",
+            "inbound-email",
+            "bounce",
+            "postmark",
+            "--file",
+            bounce.to_str().unwrap(),
+        ],
+    ] {
+        let denied = run(&app, &server, &args).await.unwrap_err();
+        assert_eq!(denied.code(), ErrorCode::AuthenticationRejected);
+        assert_eq!(denied.details().http_status, Some(401));
+        assert!(denied.message().contains("--headers-file"));
+        assert!(!denied.message().contains("logout"));
+        assert!(!denied.message().contains(&bounce_secret));
+    }
     assert!(!mongo("print(JSON.stringify(db.getSiblingDB('wekan').email_bounces.findOne({email:p.email})));",json!({"email":"bounced@example.invalid"})).is_null());
     run(&app, &server, &["board", "get", board_id])
         .await

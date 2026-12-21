@@ -96,11 +96,11 @@ pub enum ResponseDecodeKind {
 impl ResponseDecodeKind {
     fn description(self) -> &'static str {
         match self {
-            Self::InvalidJson => "invalid JSON",
-            Self::UnknownField => "unknown field",
-            Self::MissingField => "missing required field",
-            Self::InvalidType => "invalid field type",
-            Self::InvalidValue => "invalid field value",
+            Self::InvalidJson => "contains invalid JSON",
+            Self::UnknownField => "contains an unknown field",
+            Self::MissingField => "is missing a required field",
+            Self::InvalidType => "contains an invalid field type",
+            Self::InvalidValue => "contains an invalid field value",
         }
     }
 }
@@ -125,7 +125,7 @@ fn protocol_error(
     };
     ClientError::Protocol {
         message: format!(
-            "the {operation} response contains {} at {location}",
+            "The {operation} response {} at {location}",
             diagnostic.kind.description()
         ),
         diagnostic: Some(diagnostic),
@@ -287,13 +287,19 @@ mod tests {
             let ClientError::Protocol {
                 diagnostic: Some(diagnostic),
                 success_status_received: true,
-                ..
+                message,
             } = error
             else {
                 panic!("expected a strict decoding diagnostic")
             };
             assert_eq!(diagnostic.path, expected_path);
             assert_eq!(diagnostic.kind, expected_kind);
+            if expected_kind == ResponseDecodeKind::MissingField {
+                assert_eq!(
+                    message,
+                    "The list collection response is missing a required field at /0/title"
+                );
+            }
         }
     }
 

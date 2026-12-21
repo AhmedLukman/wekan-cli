@@ -264,6 +264,7 @@ async fn complete_membership_lifecycle_matches_wekan_v13_65() {
         .await
         .expect_err("Wekan preserves the last administrator of the board");
     assert_eq!(last_admin.details().http_status, Some(409));
+    assert!(last_admin.message().contains("last administrator"));
     assert_eq!(
         last_admin.details().server_error.as_deref(),
         Some("The last board admin cannot be removed")

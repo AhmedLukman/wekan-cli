@@ -56,7 +56,7 @@ pub enum BoardCommand {
     ImportUpload(import_upload::ImportUploadArgs),
     /// Import Trello JSON or ZIP into new boards using /import-trello.
     ImportTrello(import_trello::ImportTrelloArgs),
-    /// Import a native ZIP archive into an existing board.
+    /// Import a native ZIP archive into an existing board or create one with --new-board.
     ImportZip(import_zip::ImportZipArgs),
     /// Export a native artifact to a file or validated raw stdout.
     Export(Box<export::ExportArgs>),
@@ -66,14 +66,14 @@ pub enum BoardCommand {
     Domain(domains::DomainArgs),
     /// Copy a board using Wekan's native copy operation.
     Copy(copy::CopyArgs),
-    /// List or add reusable board labels.
+    /// List, add or delete reusable board labels.
     Label(labels::LabelArgs),
     /// List, add, remove, or change board members.
     Member(members::MemberArgs),
     /// List active boards for the authenticated user, or all public boards.
     List(list::ListArgs),
 
-    /// Count all private and public boards on the server.
+    /// Count instance, private and public boards on the server.
     Count(count::CountArgs),
 
     /// Show a board by ID.

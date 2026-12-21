@@ -17,7 +17,7 @@ use crate::{
     redaction::Redactor,
 };
 
-const REJECTED_CREDENTIAL_MESSAGE: &str = "the stored credential was rejected by Wekan; remove it with `wekan auth logout --local-only`, then log in again to create a new session";
+const REJECTED_CREDENTIAL_MESSAGE: &str = "Wekan rejected the stored credential.";
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {}

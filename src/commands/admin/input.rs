@@ -52,20 +52,22 @@ fn input_error(error: BinaryInputError) -> AppError {
     }
 }
 pub(super) async fn secret(
+    option: &str,
     file: Option<PathBuf>,
     stdin: bool,
     secrets: &dyn SecretInputProvider,
 ) -> Result<Option<SecretString>, AppError> {
-    let source = if let Some(path) = file {
-        SecretSource::File(path)
+    let (source, suffix) = if let Some(path) = file {
+        (SecretSource::File(path), "file")
     } else if stdin {
-        SecretSource::Stdin
+        (SecretSource::Stdin, "stdin")
     } else {
         return Ok(None);
     };
     secrets
         .read_storage_secret(source, MAX_SETTINGS_BYTES)
         .await
+        .map_err(|error| error.with_input_context(&format!("{option}-{suffix}")))
         .map(Some)
 }
 pub(super) fn validate_fields<T>(fields: &[T]) -> Result<(), AppError> {

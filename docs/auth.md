@@ -125,9 +125,11 @@ Site administrators can issue and revoke API tokens with
 [`user token create/delete`](users.md#api-tokens). Creation explicitly prints
 the issued secret; it does not replace the selected profile's credential.
 Remote token deletion retains local vault entries. After a stored token is
-revoked, remove it with `wekan auth logout --local-only --yes` before logging
-in again. The create-token endpoint returns no expiry, and token import is
-not supported.
+revoked, remove it with `wekan --profile <NAME> auth logout --local-only` and
+confirm removal. Use `--yes` for non-interactive cleanup. Then run
+`wekan --profile <NAME> auth login` with `--username <USERNAME>` or
+`--email <EMAIL>`. The create-token endpoint returns no expiry, and token import
+is not supported.
 
 `auth status` reads the credential stored for the resolved target. It
 does not accept command-specific arguments, prompt for secrets, or mutate the
@@ -138,15 +140,13 @@ nonempty user ID and token, and an RFC 3339 expiry. A missing record returns
 `credential_not_found`. A record whose expiry is at or before the current time
 returns `credential_expired` with `token_expires` details and is not sent to
 Wekan. Because login never overwrites an existing vault entry, remove an
-expired credential with `wekan auth logout --local-only` before logging in
-again.
+expired credential using the same profile-specific steps.
 
 For a nonexpired record, the CLI sends one bearer-authenticated `GET api/user`
-request. Wekan v13.65 reports a missing or invalid token as HTTP 200 with an
-embedded `statusCode: 401`; the CLI maps this to `authentication_rejected` and
-reports both `http_status: 200` and `wekan_status_code: 401`. It does not delete
-the rejected credential. Remove that entry with
-`wekan auth logout --local-only` before logging in again.
+request. Wekan v13.65 rejects invalid or revoked tokens with HTTP 401.
+The CLI reports `authentication_rejected` and keeps the local credential.
+Check the account status before removing a rejected credential. If an
+administrator has disabled login, local cleanup will not restore access.
 
 The `GET /api/user` request and typed response decoding are owned by the shared
 user client module and are also used by `wekan user current`. `auth status`

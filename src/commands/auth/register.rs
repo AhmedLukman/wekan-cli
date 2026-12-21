@@ -20,21 +20,15 @@ use crate::{
 use super::{ensure_credential_absent, non_empty_identity, persist_session};
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("identity").args(["username", "email"]).required(true).multiple(true)))]
+#[command(after_help = "Supply --username, --email or both.")]
 pub struct RegisterArgs {
     /// Username for the new account.
-    #[arg(
-        long,
-        value_parser = non_empty_identity,
-        required_unless_present = "email"
-    )]
+    #[arg(long, value_parser = non_empty_identity)]
     pub username: Option<String>,
 
     /// Email address for the new account.
-    #[arg(
-        long,
-        value_parser = non_empty_identity,
-        required_unless_present = "username"
-    )]
+    #[arg(long, value_parser = non_empty_identity)]
     pub email: Option<String>,
 
     /// Read the password from one line of standard input.

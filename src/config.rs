@@ -155,11 +155,13 @@ impl TargetResolver {
         }
 
         let Some(server) = supplied_server else {
-            return Err(profile_not_found(&name));
+            return Err(profile_not_found(&name, missing_profile_resolution));
         };
 
         match missing_profile_resolution {
-            MissingProfileResolution::Reject => return Err(profile_not_found(&name)),
+            MissingProfileResolution::Reject => {
+                return Err(profile_not_found(&name, missing_profile_resolution));
+            }
             MissingProfileResolution::LocalCredentialCleanup
             | MissingProfileResolution::AnonymousRequest => {
                 let server = ServerUrl::parse(&server)
@@ -254,12 +256,24 @@ fn verified_server(
         .map_err(|error| with_target_context(error, name))
 }
 
-fn profile_not_found(name: &str) -> AppError {
+fn profile_not_found(name: &str, policy: MissingProfileResolution) -> AppError {
+    let message = match policy {
+        MissingProfileResolution::AnonymousRequest => format!(
+            "Profile `{name}` does not exist. Supply --server <URL> or select an existing profile with --profile."
+        ),
+        MissingProfileResolution::Initialize => format!(
+            "Profile `{name}` does not exist. Supply --server <URL> to create it after successful authentication."
+        ),
+        MissingProfileResolution::LocalCredentialCleanup => format!(
+            "Profile `{name}` does not exist. Supply --server <URL> to remove an orphaned local credential."
+        ),
+        MissingProfileResolution::Reject => format!(
+            "Profile `{name}` does not exist. Add it with `wekan profile add {name} <URL>` or select an existing profile with --profile."
+        ),
+    };
     AppError::new(
         ErrorCode::ProfileNotFound,
-        format!(
-            "profile `{name}` does not exist; add it with `wekan profile add`, supply --server to auth login or auth register, or run `wekan --server <URL> --profile {name} auth logout --local-only --yes` to clear an orphaned local credential"
-        ),
+        message,
         StableExitCode::Configuration,
     )
     .with_details(ErrorDetails {

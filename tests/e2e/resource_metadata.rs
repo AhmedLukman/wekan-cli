@@ -181,6 +181,13 @@ async fn native_resource_fields_and_parent_creation() {
     let batch = [
         "card", "bulk", "update", "--board", board_id, "--cards", &updates,
     ];
+    let mut missing_board = batch;
+    missing_board[4] = "missing";
+    let error = run(&app, &server, &missing_board).await.unwrap_err();
+    assert_eq!(error.code(), ErrorCode::NotFound);
+    assert_eq!(error.details().http_status, Some(404));
+    assert!(error.message().contains("board"));
+    assert!(error.details().batch_result.is_none());
     let changed = run(&app, &server, &batch).await.unwrap();
     assert_eq!(changed["results"][0]["updated"], true);
     let stale = run(&app, &server, &batch).await.unwrap_err();
@@ -234,6 +241,16 @@ async fn native_resource_fields_and_parent_creation() {
     assert_eq!(cleared["due_at"], Value::Null);
     assert_eq!(cleared["members"], json!([]));
     assert_eq!(cleared["assignees"], json!([]));
+    let missing_history = run(
+        &app,
+        &server,
+        &["card", "history", "missing", "--board", board_id],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(missing_history.details().http_status, Some(404));
+    assert_eq!(missing_history.code(), ErrorCode::NotFound);
+    assert!(missing_history.message().contains("card"));
     let history = run(
         &app,
         &server,
@@ -515,6 +532,9 @@ async fn native_resource_fields_and_parent_creation() {
     .await
     .unwrap_err();
     assert_eq!(missing_parent.details().http_status, Some(404));
+    assert_eq!(missing_parent.code(), ErrorCode::NotFound);
+    assert!(missing_parent.message().contains("parent comment"));
+    assert!(!missing_parent.message().contains("disabled"));
     assert_eq!(
         missing_parent.details().server_error.as_deref(),
         Some("Parent comment not found")
@@ -618,6 +638,8 @@ async fn native_resource_fields_and_parent_creation() {
     unassigned[2] = parent_id;
     let rejected = run(&app, &server, &unassigned).await.unwrap_err();
     assert_eq!(rejected.details().http_status, Some(404));
+    assert_eq!(rejected.code(), ErrorCode::NotFound);
+    assert!(rejected.message().contains("assignee"));
     assert_eq!(
         rejected.details().server_error.as_deref(),
         Some("Assignee not found")

@@ -13,7 +13,7 @@ use super::non_empty;
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Example:\n  wekan comment create --board board-id --card card-id --text \"Ready for review\""
+    after_help = "Warning: Wekan v13.65 can disable your account if the card is missing or belongs to another board. Check the board and card IDs before submitting.\n\nExample:\n  wekan comment create --board board-id --card card-id --text \"Ready for review\""
 )]
 #[command(next_help_heading = "Fields")]
 pub struct CreateArgs {
@@ -60,7 +60,19 @@ pub(super) async fn execute(
             context.record().token(),
         )
         .await
-        .map_err(|error| map_client_error(error, &redactor, "comment creation"))?;
+        .map_err(|error| {
+            let error = map_client_error(error, &redactor, "comment creation");
+            let details = error.details();
+            if details.http_status == Some(404)
+                && details.server_error.as_deref() == Some("Card not found")
+            {
+                error.with_message(
+                    "The card was not found on this board. Wekan may have disabled your account. Check your account status before trying again.",
+                )
+            } else {
+                error
+            }
+        })?;
     Ok(CommandSuccess::CommentCreated(CommentCreateSuccess {
         board_id: args.board_id,
         card_id: args.card_id,

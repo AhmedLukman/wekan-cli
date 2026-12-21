@@ -284,7 +284,10 @@ fn api_response_body_error_for_status(
         (
             ErrorCode::AuthenticationRejected,
             if authenticated {
-                "Wekan rejected the stored credential; remove it with `wekan auth logout --local-only --yes`, then log in again".to_owned()
+                format!(
+                    "Wekan rejected the stored credential. {}",
+                    crate::commands::authenticated::credential_recovery(&profile)
+                )
             } else {
                 "Wekan rejected the unauthenticated raw API request".to_owned()
             },
@@ -335,7 +338,10 @@ fn api_status_error(
         (
             ErrorCode::AuthenticationRejected,
             if authenticated {
-                "Wekan rejected the stored credential; remove it with `wekan auth logout --local-only --yes`, then log in again".to_owned()
+                format!(
+                    "Wekan rejected the stored credential. {}",
+                    crate::commands::authenticated::credential_recovery(&profile)
+                )
             } else {
                 "Wekan rejected the unauthenticated raw API request".to_owned()
             },
@@ -375,15 +381,15 @@ fn api_status_error(
 
 fn api_response_too_large(status: StatusCode, profile: String, unsafe_method: bool) -> AppError {
     let success = status.is_success();
-    let retry_warning = if success && unsafe_method {
-        " Wekan already returned HTTP success; do not retry this mutation."
+    let advice = if unsafe_method {
+        "Check the saved state before taking further action. Do not retry this mutation automatically."
     } else {
-        ""
+        "To stream the response, rerun with --output raw."
     };
     AppError::new(
         ErrorCode::ApiResponseTooLarge,
         format!(
-            "the raw API response exceeded the {MAX_STRUCTURED_RESPONSE_BYTES}-byte structured-output limit; rerun with --output raw.{retry_warning}"
+            "Wekan returned HTTP {}, but the response exceeded the {MAX_STRUCTURED_RESPONSE_BYTES}-byte structured output limit. {advice}", status.as_u16()
         ),
         StableExitCode::Transport,
     )
@@ -494,5 +500,15 @@ mod tests {
         );
         assert_eq!(authenticated.code(), ErrorCode::AuthenticationRejected);
         assert!(authenticated.message().contains("stored credential"));
+        assert!(
+            authenticated
+                .message()
+                .contains("wekan --profile default auth logout --local-only")
+        );
+        assert!(
+            authenticated
+                .message()
+                .contains("wekan --profile default auth login")
+        );
     }
 }

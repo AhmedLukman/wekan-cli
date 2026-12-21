@@ -68,8 +68,10 @@ accept successful response bodies up to 64 MiB.
 
 `card count` returns `{board_id, list_id, count}`, with null `list_id` for
 board totals. Counts come from native endpoints and exclude archived cards;
-a missing list returns zero. Wekan serializes board/access failures with HTTP
-200; the CLI returns an error and preserves that HTTP status in its details.
+a missing list returns zero. A missing board returns HTTP 404 and `not_found`
+for either count scope and all three `card list` scopes. A Cloud Panel refusal
+also returns HTTP 404, with a plain-text message about REST access. The CLI
+reports `server_error` in that case.
 
 `card get` accepts both parent selectors together or neither. Omitting both
 uses the ID-only endpoint and the same full typed detail result, including
@@ -141,6 +143,12 @@ same-board movement fields during a complete cross-board move. Moves require
 write access to the destination board and place the card at the top of its list.
 Wekan saves `--due-complete`, `--stickers` and `--locations` together with a
 valid move. Invalid movement leaves the submitted title unchanged.
+
+An invalid same-board destination list or swimlane returns HTTP 400. A missing
+cross-board destination list or swimlane returns HTTP 404 and `not_found`.
+The CLI identifies the destination when Wekan names it. A title-only update
+on an archived card also returns HTTP 404. The CLI reports the failed update
+without suggesting a move.
 
 When a destination list requires fields the card lacks, Wekan rejects the move
 with HTTP 422. The CLI exits with status 5 and lists the missing fields. In

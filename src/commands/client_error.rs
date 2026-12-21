@@ -1,7 +1,7 @@
 use reqwest::StatusCode;
 
 use crate::{
-    client::ClientError,
+    client::{ClientError, error::CLOUD_REST_REFUSAL},
     error::{AppError, ErrorCode, ErrorDetails},
     exit_code::StableExitCode,
     redaction::Redactor,
@@ -158,7 +158,13 @@ fn map_client_error_with_optional_not_found(
             server_reason,
             retry_after_seconds,
         } => {
-            let code = status_error_code(status.as_u16(), not_found_message.is_some());
+            let (code, message) = server_diagnostic(
+                status.as_u16(),
+                operation,
+                server_error.as_deref(),
+                server_reason.as_deref(),
+                not_found_message,
+            );
             let details = server_error_details(
                 status,
                 server_error,
@@ -166,12 +172,7 @@ fn map_client_error_with_optional_not_found(
                 retry_after_seconds,
                 redactor,
             );
-            (
-                code,
-                status_error_message(code, operation, not_found_message),
-                StableExitCode::Server,
-                details,
-            )
+            (code, message, StableExitCode::Server, details)
         }
         ClientError::EmbeddedServer {
             http_status,
@@ -179,7 +180,13 @@ fn map_client_error_with_optional_not_found(
             server_error,
             server_reason,
         } => {
-            let code = status_error_code(wekan_status_code, not_found_message.is_some());
+            let (code, message) = server_diagnostic(
+                wekan_status_code,
+                operation,
+                server_error.as_deref(),
+                server_reason.as_deref(),
+                not_found_message,
+            );
             let details = embedded_server_error_details(
                 http_status,
                 wekan_status_code,
@@ -187,16 +194,69 @@ fn map_client_error_with_optional_not_found(
                 server_reason,
                 redactor,
             );
-            (
-                code,
-                status_error_message(code, operation, not_found_message),
-                StableExitCode::Server,
-                details,
-            )
+            (code, message, StableExitCode::Server, details)
         }
     };
 
     AppError::new(code, redactor.redact(&message), exit_code).with_details(details)
+}
+
+// Only translate known Wekan diagnostics. Unknown text stays in the redacted
+// details, and an unrelated 404 (for example a disabled hook) stays a server error.
+fn server_diagnostic(
+    status: u16,
+    operation: &str,
+    error: Option<&str>,
+    reason: Option<&str>,
+    fallback: Option<&str>,
+) -> (ErrorCode, String) {
+    let message = match (status, error, reason) {
+        (404, Some(CLOUD_REST_REFUSAL), _) => {
+            return (
+                ErrorCode::ServerError,
+                "Wekan refused REST access at the Cloud Panel address. Check the server URL and login status.".to_owned(),
+            );
+        }
+        (404, Some("Board not found"), _) if fallback.is_none() => {
+            Some("The requested board was not found.")
+        }
+        (404, Some("User not found"), _) if fallback.is_none() => {
+            Some("The requested user was not found.")
+        }
+        (404, Some("Card not found"), _) if fallback.is_none() => {
+            Some("The requested card was not found on this board.")
+        }
+        (404, Some("Run not found"), _) => Some("The requested bot run was not found."),
+        (404, Some("Assignee not found"), _) => {
+            Some("The requested assignee was not found on this card.")
+        }
+        (404, Some("Parent comment not found"), _) => {
+            Some("The parent comment was not found on this card.")
+        }
+        (412, _, Some("revision-conflict")) | (412, Some("Revision no longer matches"), _) => {
+            return (
+                ErrorCode::ServerError,
+                format!(
+                    "The revision supplied for {operation} is stale. Read the latest version and review the changes before retrying."
+                ),
+            );
+        }
+        (409, Some("The last board admin cannot be removed"), _) => {
+            return (
+                ErrorCode::ServerError,
+                "Cannot remove the last administrator from this board.".to_owned(),
+            );
+        }
+        (409, Some("Assignee effort is disabled on this board"), _) => {
+            return (
+                ErrorCode::ServerError,
+                "Assignee effort is disabled on this board.".to_owned(),
+            );
+        }
+        _ => fallback,
+    };
+    let code = status_error_code(status, message.is_some());
+    (code, status_error_message(code, operation, message))
 }
 
 fn response_body_error(
@@ -240,8 +300,7 @@ fn status_error_message(
 ) -> String {
     match code {
         ErrorCode::AuthenticationRejected => {
-            "Wekan rejected the stored credential; remove it with `wekan auth logout --local-only --yes`, then log in again"
-                .to_owned()
+            format!("Wekan rejected authentication for {operation}.")
         }
         ErrorCode::PermissionDenied => format!("Wekan denied permission for {operation}"),
         ErrorCode::NotFound => not_found_message

@@ -10,7 +10,7 @@ use clap::Args;
 
 #[derive(Debug, Args)]
 #[command(
-    after_help = "Wekan removes empty metadata strings and stores nulls; dependency list normalizes both to defaults. No metadata sends {} and Wekan returns HTTP 500.\n\nExample:\n  wekan dependency update target-card-id --board board-id --card source-card-id --color '#2196f3'"
+    after_help = "Wekan removes empty metadata strings and stores nulls. The dependency list shows defaults for both. Set a type, color or icon, or clear one with --null-type, --null-color or --null-icon. An empty update returns HTTP 400.\n\nExample:\n  wekan dependency update target-card-id --board board-id --card source-card-id --color '#2196f3'"
 )]
 pub struct UpdateArgs {
     #[command(flatten)]

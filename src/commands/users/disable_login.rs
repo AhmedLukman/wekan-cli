@@ -21,9 +21,7 @@ use super::{non_empty, user_detail};
 use crate::commands::client_error::map_client_error_with_not_found;
 
 #[derive(Debug, Args)]
-#[command(
-    after_help = "Wekan v13.65 self-targeting returns the unchanged user without disabling login."
-)]
+#[command(after_help = "If you select your own account, Wekan v13.65 leaves your login unchanged.")]
 pub struct DisableLoginArgs {
     /// Wekan user ID whose login will be disabled.
     #[arg(value_parser = non_empty)]
@@ -42,10 +40,14 @@ pub(super) async fn execute(
     let context = AuthenticatedContext::load(client_factory, credential_store)?;
     let request = ConfirmationRequest::new(
         DestructiveOperation::UserDisableLogin,
-        format!(
-            "Disable login and clear all sessions for Wekan user `{}`?",
-            args.user_id
-        ),
+        if args.user_id == context.record().user_id() {
+            "Send a disable-login request for your own account? Wekan will leave your login unchanged.".to_owned()
+        } else {
+            format!(
+                "Disable login and clear all sessions for Wekan user `{}`?",
+                args.user_id
+            )
+        },
     );
     if confirm_or_skip(&args.confirmation, confirmation, &request)?
         == ConfirmationDecision::Cancelled

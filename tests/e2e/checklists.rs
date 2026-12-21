@@ -466,6 +466,13 @@ async fn complete_checklist_lifecycle_matches_wekan_v13_65() {
         panic!("expected empty update");
     };
     assert!(empty.submitted_fields.is_empty());
+    assert!(
+        wekan_cli::output::render_success(
+            OutputFormat::Human,
+            &CommandSuccess::ChecklistItemUpdated(empty)
+        )
+        .starts_with("No changes requested for item")
+    );
     target
         .item(checklist, &["update", &original, "--is-finished", "true"])
         .await

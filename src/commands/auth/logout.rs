@@ -2,6 +2,7 @@ use clap::Args;
 use reqwest::StatusCode;
 
 use crate::commands::{
+    authenticated::missing_credential,
     client_error::{
         embedded_protocol_error_details, embedded_server_error_details,
         protocol_diagnostic_details, response_error_details, server_error_details,
@@ -47,12 +48,13 @@ pub(crate) async fn execute(
     credential_store: &dyn CredentialStore,
     confirmation: &dyn ConfirmationProvider,
 ) -> Result<CommandSuccess, AppError> {
+    let profile = client_factory
+        .profile()
+        .expect("authentication requires a named profile");
     if args.local_only {
         let server = client_factory.server_identity().as_str().to_owned();
         let credential_target = credential_target(
-            client_factory
-                .profile()
-                .expect("authentication requires a named profile"),
+            profile,
             client_factory
                 .profile_store_namespace()
                 .expect("authentication requires a profile credential namespace"),
@@ -87,9 +89,7 @@ pub(crate) async fn execute(
     })?;
     let server = client.server().as_str().to_owned();
     let credential_target = credential_target(
-        client_factory
-            .profile()
-            .expect("authentication requires a named profile"),
+        profile,
         client_factory
             .profile_store_namespace()
             .expect("authentication requires a profile credential namespace"),
@@ -116,7 +116,9 @@ pub(crate) async fn execute(
             map_credential_load_error(error)
                 .with_details(no_remote_mutation_details(scope, credential_stored))
         })?
-        .ok_or_else(|| credential_not_found(scope))?;
+        .ok_or_else(|| {
+            missing_credential(profile).with_details(no_remote_mutation_details(scope, Some(false)))
+        })?;
     let redactor = Redactor::with_secret(record.token());
 
     client
@@ -250,15 +252,6 @@ fn success(
         credential_stored: deletion == CredentialDeleteOutcome::Mismatch,
         local_credential_removed: deletion == CredentialDeleteOutcome::Removed,
     })
-}
-
-fn credential_not_found(scope: LogoutScope) -> AppError {
-    AppError::new(
-        ErrorCode::CredentialNotFound,
-        "no credential is stored for this Wekan server; run `wekan auth login` or `wekan auth register`",
-        StableExitCode::Server,
-    )
-    .with_details(no_remote_mutation_details(scope, Some(false)))
 }
 
 fn no_remote_mutation_details(scope: LogoutScope, credential_stored: Option<bool>) -> ErrorDetails {
@@ -407,7 +400,7 @@ fn map_client_error(error: ClientError, redactor: &Redactor<'_>, scope: LogoutSc
                     ErrorCode::ServerError
                 },
                 if authentication_rejected {
-                    "the stored credential was rejected by Wekan and was preserved locally"
+                    "Wekan rejected the stored credential. The local credential was preserved."
                 } else if status.is_server_error() {
                     "the Wekan server returned an unexpected logout error"
                 } else {
@@ -473,7 +466,7 @@ fn response_body_error(
             ErrorCode::ServerError
         },
         if authentication_rejected {
-            "the stored credential was rejected by Wekan and was preserved locally".to_owned()
+            "Wekan rejected the stored credential. The local credential was preserved.".to_owned()
         } else {
             message
         },

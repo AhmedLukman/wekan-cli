@@ -112,6 +112,62 @@ impl SecretInputProvider for FileSecrets {
 }
 
 #[tokio::test]
+async fn admin_secret_failures_identify_the_selected_file_or_stdin_option() {
+    let server = MockServer::start().await;
+    let secrets = FileSecrets {
+        input: None,
+        reads: Arc::default(),
+    };
+    for name in [
+        "--secret",
+        "--s3-secret-access-key",
+        "--azure-account-key",
+        "--azure-connection-string",
+        "--gcs-credentials",
+        "--webdav-password",
+    ] {
+        for suffix in ["file", "stdin"] {
+            let mut args = vec!["wekan", "admin"];
+            if name == "--secret" {
+                args.extend([
+                    "oauth-provider",
+                    "update",
+                    "google",
+                    "--enabled",
+                    "false",
+                    "--id",
+                    "client",
+                ]);
+            } else {
+                args.extend(["attachment-settings", "update"]);
+            }
+            let option = format!("{name}-{suffix}");
+            args.push(&option);
+            if suffix == "file" {
+                args.push("unused");
+            }
+            let RootCommand::Admin(admin) = Cli::try_parse_from(args).unwrap().command else {
+                unreachable!();
+            };
+            let error = super::admin::dispatch(
+                admin.command,
+                &factory(&server),
+                &ReadOnlyCredentialStore::authenticated(&server),
+                &secrets,
+                &FakeConfirmationProvider::declining(),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(
+                error.message(),
+                format!("{option}: injected credential input unavailable")
+            );
+        }
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn credential_files_use_app_secret_input_and_stop_on_input_failures() {
     const PAYLOAD: &[u8] = b"{\"source\":\"unchanged\"}\r\n";
     for (args, flag, input, route, response) in [
@@ -211,7 +267,10 @@ async fn credential_files_use_app_secret_input_and_stop_on_input_failures() {
                 let error = result.unwrap_err();
                 assert_eq!(error.code(), ErrorCode::InvalidInput);
                 if supplied.is_none() {
-                    assert_eq!(error.message(), "injected credential input unavailable");
+                    assert_eq!(
+                        error.message(),
+                        format!("{flag}: injected credential input unavailable")
+                    );
                 }
                 assert!(requests.is_empty());
             }

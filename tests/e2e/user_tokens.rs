@@ -252,7 +252,7 @@ async fn complete_user_token_lifecycle_matches_wekan_v13_65() {
         None,
         "json",
     );
-    let error = error_json(&missing, 5, "server_error");
+    let error = error_json(&missing, 5, "not_found");
     assert_eq!(error["error"]["details"]["http_status"], 404);
     assert_eq!(error["error"]["details"]["server_error"], "User not found");
     assert_eq!(saved_tokens("missing-token-user"), json!({"exists":false}));

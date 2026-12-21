@@ -224,6 +224,13 @@ async fn audited_behavior_gaps_match_wekan_v13_65() {
     };
     assert_ne!(disabled.user.login_disabled, Some(true)); // Wekan's self-disable no-op.
     assert_eq!(disabled.user.profile, current.profile);
+    assert!(
+        wekan_cli::output::render_success(
+            OutputFormat::Human,
+            &CommandSuccess::UserLoginChanged(disabled)
+        )
+        .starts_with("Wekan left login unchanged for user")
+    );
 
     verify_workspace_tree_decoding(&app, &server, &admin_id).await;
 
@@ -553,12 +560,16 @@ async fn audited_behavior_gaps_match_wekan_v13_65() {
         ],
     )
     .await;
-    run(
+    let CommandSuccess::UserOwnershipTaken(ownership) = run(
         &app,
         &server,
         &["user", "take-ownership", &admin_id, "--yes"],
     )
-    .await;
+    .await
+    else {
+        panic!("expected ownership result")
+    };
+    assert!(ownership.boards.is_empty());
     let board_after = live_api_json(
         &http,
         &server,

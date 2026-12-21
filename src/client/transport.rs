@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{
     ClientError, WekanClient,
     decoding::{decode_value, parse_json},
+    error::CLOUD_REST_REFUSAL,
 };
 
 #[cfg(test)]
@@ -63,6 +64,17 @@ impl ResponseBody {
 
         let error = match serde_json::from_slice::<Value>(&self.body) {
             Ok(value) => decode_error_response(value, "Wekan error", false)?,
+            // Wekan's Cloud Panel gate refuses requests before resource lookup.
+            // Preserve only its fixed response, never arbitrary non-JSON bodies.
+            Err(_)
+                if self.status == StatusCode::NOT_FOUND
+                    && self.body.trim_ascii() == CLOUD_REST_REFUSAL.as_bytes() =>
+            {
+                WekanErrorResponse {
+                    error: Some(WekanErrorCode::String(CLOUD_REST_REFUSAL.to_owned())),
+                    ..WekanErrorResponse::default()
+                }
+            }
             Err(_) => WekanErrorResponse::default(),
         };
         Err(ClientError::Server {

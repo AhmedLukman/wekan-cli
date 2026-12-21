@@ -11,6 +11,22 @@ use super::credential_ops::{
     credential_target, lock_credential_mutation, map_credential_load_error, preflight_credentials,
 };
 
+pub(crate) fn credential_recovery(profile: &str) -> String {
+    format!(
+        "Check that your account is active. To remove only this profile's local credential, run `wekan --profile {profile} auth logout --local-only` and confirm (add `--yes` for non-interactive use). Then run `wekan --profile {profile} auth login` with `--username <USERNAME>` or `--email <EMAIL>`."
+    )
+}
+
+pub(crate) fn missing_credential(profile: &str) -> AppError {
+    AppError::new(
+        ErrorCode::CredentialNotFound,
+        format!(
+            "No credential is stored for profile `{profile}`. Run `wekan --profile {profile} auth login` or `wekan --profile {profile} auth register` with `--username <USERNAME>` or `--email <EMAIL>`."
+        ),
+        StableExitCode::Server,
+    )
+}
+
 pub(crate) struct AuthenticatedContext {
     client: WekanClient,
     profile: String,
@@ -42,13 +58,7 @@ impl AuthenticatedContext {
         let record = credential_store
             .load(&credential_target)
             .map_err(map_credential_load_error)?
-            .ok_or_else(|| {
-                AppError::new(
-                    ErrorCode::CredentialNotFound,
-                    "no credential is stored for this Wekan profile; run `wekan auth login` or `wekan auth register`",
-                    StableExitCode::Server,
-                )
-            })?;
+            .ok_or_else(|| missing_credential(&profile))?;
         let token_expires = record.token_expires().format(&Rfc3339).map_err(|_| {
             AppError::new(
                 ErrorCode::InternalError,
@@ -60,7 +70,8 @@ impl AuthenticatedContext {
             return Err(AppError::new(
                 ErrorCode::CredentialExpired,
                 format!(
-                    "the stored credential expired at {token_expires}; remove it with `wekan auth logout --local-only`, then log in again"
+                    "The stored credential expired at {token_expires}. {}",
+                    credential_recovery(&profile)
                 ),
                 StableExitCode::Server,
             )

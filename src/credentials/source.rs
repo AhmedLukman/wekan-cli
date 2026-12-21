@@ -53,12 +53,11 @@ async fn read_bounded(
         .map_err(io_error)?;
     if bytes.len() > limit {
         return Err(AppError::invalid_input(format!(
-            "storage credential input exceeds the {limit}-byte limit; no request was sent"
+            "input exceeds the {limit}-byte limit; no request was sent"
         )));
     }
-    let mut value = String::from_utf8(bytes).map_err(|_| {
-        AppError::invalid_input("storage credential input must be UTF-8; no request was sent")
-    })?;
+    let mut value = String::from_utf8(bytes)
+        .map_err(|_| AppError::invalid_input("input must be UTF-8; no request was sent"))?;
     if value.ends_with('\n') {
         value.pop();
         if value.ends_with('\r') {
@@ -69,15 +68,13 @@ async fn read_bounded(
 }
 
 fn not_regular_file() -> AppError {
-    AppError::invalid_input(
-        "storage credential file input must be a regular file; no request was sent",
-    )
+    AppError::invalid_input("input must be a regular file; no request was sent")
 }
 
 fn io_error(_: std::io::Error) -> AppError {
     AppError::new(
         ErrorCode::FileIoError,
-        "could not read storage credential input; no request was sent",
+        "could not read input; no request was sent",
         StableExitCode::Transport,
     )
 }

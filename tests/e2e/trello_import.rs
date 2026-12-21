@@ -271,7 +271,13 @@ async fn complete_trello_import_lifecycle_matches_wekan_v13_65() {
                 .get("outcome_unknown")
                 .is_none()
         );
-        assert!(render_error(OutputFormat::Human, &error).contains("Failed boards: 3"));
+        let rendered = render_error(OutputFormat::Human, &error);
+        assert!(rendered.contains(if mixed {
+            "1 board reported as imported, 3 failed."
+        } else {
+            "0 boards reported as imported, 3 failed."
+        }));
+        assert_eq!(rendered.contains("Board IDs:"), mixed);
         created.extend(result.board_ids.clone());
     }
     fs::write(&file, serde_json::to_vec(&bad).unwrap()).unwrap();

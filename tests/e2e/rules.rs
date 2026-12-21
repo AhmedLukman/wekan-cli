@@ -823,7 +823,17 @@ async fn complete_rule_lifecycle_matches_wekan_v13_65() {
     let repaired = get(&app, &server, board, full_id).await;
     assert_eq!(repaired["trigger"], json!({"desc":"no match"}));
     assert_eq!(repaired["action"], json!({"desc":"no match"}));
+    // A second rule can reference the same trigger and action. Deleting the
+    // first rule must not be reported as deleting these shared components.
+    mongo(&format!(
+        "const r=d.rules.findOne({{_id:{}}});d.rules.insertOne({{...r,_id:'shared-components'}});",
+        full["rule_id"]
+    ));
     delete(&app, &server, board, full_id).await;
+    let shared = get(&app, &server, board, "shared-components").await;
+    assert_eq!(shared["trigger"], repaired["trigger"]);
+    assert_eq!(shared["action"], repaired["action"]);
+    delete(&app, &server, board, "shared-components").await;
     delete(&app, &server, board, rule).await;
     mongo(&format!(
         "if(d.rules.findOne({{_id:{}}})||d.triggers.findOne({{_id:{}}})||d.actions.findOne({{_id:{}}}))throw Error('rule deletion left references');",

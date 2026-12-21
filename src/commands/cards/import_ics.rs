@@ -34,9 +34,10 @@ pub(crate) async fn execute(
     factory: &WekanClientFactory,
     store: &dyn CredentialStore,
 ) -> Result<CommandSuccess, AppError> {
-    let text = String::from_utf8(imports::acquire(&args.input.file).await?).map_err(|_| {
-        AppError::invalid_input("calendar input must be UTF-8; no request was sent")
-    })?;
+    let text = String::from_utf8(imports::acquire(&args.input.file, "the ICS input").await?)
+        .map_err(|_| {
+            AppError::invalid_input("calendar input must be UTF-8; no request was sent")
+        })?;
     let body = PreparedImportRequest::new(&IcsImportRequest { ics: text })
         .map_err(|error| AppError::invalid_input(error.to_string()))?;
     let context = AuthenticatedContext::load(factory, store)?;

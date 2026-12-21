@@ -1,6 +1,8 @@
 use reqwest::StatusCode;
 use thiserror::Error;
 
+pub(crate) const CLOUD_REST_REFUSAL: &str = "There is no REST API at this address.";
+
 #[derive(Debug, Error)]
 pub enum ClientError {
     #[error("failed to initialize the HTTP client")]

@@ -117,6 +117,28 @@ pub(super) async fn verify(
         response.json::<Value>().await.unwrap(),
         json!({"message":"Error"})
     );
+    let rejected = crate::support::live::run(
+        app,
+        server,
+        &[
+            "card",
+            "update",
+            id,
+            "--board",
+            board,
+            "--list",
+            list,
+            "--title",
+            "Ignored archive title",
+        ],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(rejected.code(), ErrorCode::NotFound);
+    assert_eq!(rejected.details().http_status, Some(404));
+    assert!(rejected.message().contains("card update"));
+    assert!(!rejected.message().contains("destination"));
+    assert!(!rejected.message().contains("move"));
     let stored = run(app, server, &["card", "get", id]).await;
     assert_eq!(stored["archived"], true);
     assert_eq!(stored["title"], "Archived update probe");

@@ -99,7 +99,9 @@ impl OutputFormat {
                 break;
             }
             if arg == "--output" {
-                format = match iter.next().and_then(|value| value.to_str()) {
+                // Never consume another option or the positional separator as a value.
+                let value = iter.next_if(|value| !value.to_string_lossy().starts_with('-'));
+                format = match value.and_then(|value| value.to_str()) {
                     Some("json") => Self::Json,
                     Some("raw") => Self::Raw,
                     _ => Self::Human,
@@ -419,7 +421,7 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
         ) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CardCount(data)) => cards::render_card_count(data),
         (OutputFormat::Json, CommandSuccess::CardCount(data)) => render_json_success(data),
-        (OutputFormat::Human, CommandSuccess::BoardCards(data)) => formatting::render_object(data),
+        (OutputFormat::Human, CommandSuccess::BoardCards(data)) => cards::render_board_cards(data),
         (OutputFormat::Json, CommandSuccess::BoardCards(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::SwimlaneCards(data)) => {
             cards::render_swimlane_cards(data)
@@ -725,7 +727,7 @@ pub fn render_success(format: OutputFormat, success: &CommandSuccess) -> String 
             render_json_success(data)
         }
         (OutputFormat::Human, CommandSuccess::BoardComments(data)) => {
-            formatting::render_object(data)
+            comments::render_board_comments(data)
         }
         (OutputFormat::Json, CommandSuccess::BoardComments(data)) => render_json_success(data),
         (OutputFormat::Human, CommandSuccess::CommentCollection(data)) => {

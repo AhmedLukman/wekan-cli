@@ -1,13 +1,26 @@
 use crate::command_result::AttachmentCollectionSuccess;
 
 pub(super) fn list(data: &AttachmentCollectionSuccess) -> String {
-    let mut lines = vec![format!("{} attachment(s)", data.count)];
+    if data.count == 0 {
+        return "No attachments found.".to_owned();
+    }
+    let noun = if data.count == 1 {
+        "attachment"
+    } else {
+        "attachments"
+    };
+    let mut lines = vec![format!("{} {noun}", data.count)];
     for attachment in &data.attachments {
         lines.push(format!(
-            "{}  {}  {} bytes",
+            "{}  {}  {} {}",
             super::formatting::escape_terminal_controls(&attachment.attachment_id),
             super::formatting::escape_terminal_controls(&attachment.file_name),
-            attachment.file_size
+            attachment.file_size,
+            if attachment.file_size == 1 {
+                "byte"
+            } else {
+                "bytes"
+            }
         ));
     }
     lines.join("\n")

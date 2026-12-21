@@ -101,22 +101,48 @@ impl RootCommand {
                 users::UserCommand::Export(e) => Some(&e.delivery.file),
                 _ => None,
             },
+            _ => self.export_with_optional_auth().map(|d| &d.file),
+        }
+    }
+
+    pub(crate) fn suggest_credential_recovery(&self) -> bool {
+        match self {
+            Self::Auth(args) => matches!(
+                args.command,
+                auth::AuthCommand::Status(_) | auth::AuthCommand::Logout(_)
+            ),
+            // Raw API responses handle their own authentication mode during delivery.
+            Self::System(_)
+            | Self::Api(_)
+            | Self::Profile(_)
+            | Self::SelfManagement(_)
+            | Self::Skill(_) => false,
+            Self::Integration(args) => !matches!(
+                args.command,
+                integrations::IntegrationCommand::InboundEmail(_)
+            ),
+            _ => !self.export_with_optional_auth().is_some_and(|d| d.no_auth),
+        }
+    }
+
+    fn export_with_optional_auth(&self) -> Option<&exports::DeliveryArgs> {
+        match self {
             Self::Board(a) => match &a.command {
-                boards::BoardCommand::Export(e) => Some(&e.delivery.file),
-                boards::BoardCommand::ExportAll(e) => Some(&e.delivery.file),
-                boards::BoardCommand::Chart(a) => a.delivery().map(|d| &d.file),
+                boards::BoardCommand::Export(e) => Some(&e.delivery),
+                boards::BoardCommand::ExportAll(e) => Some(&e.delivery),
+                boards::BoardCommand::Chart(a) => a.delivery(),
                 _ => None,
             },
             Self::Card(a) => {
                 if let cards::CardCommand::Export(e) = &a.command {
-                    Some(&e.delivery.file)
+                    Some(&e.delivery)
                 } else {
                     None
                 }
             }
             Self::Attachment(a) => {
                 if let attachments::AttachmentCommand::Export(e) = &a.command {
-                    Some(&e.delivery.file)
+                    Some(&e.delivery)
                 } else {
                     None
                 }
@@ -125,18 +151,20 @@ impl RootCommand {
         }
     }
     pub(crate) fn validate_input(&self) -> Result<(), crate::error::AppError> {
-        if let Self::Board(a) = self {
-            if let boards::BoardCommand::Import(args) = &a.command {
-                args.validate()?;
+        match self {
+            Self::Board(a) => match &a.command {
+                boards::BoardCommand::Import(args) => args.validate()?,
+                boards::BoardCommand::ImportTrello(args) => args.validate()?,
+                boards::BoardCommand::ImportZip(args) => args.validate()?,
+                boards::BoardCommand::Export(args) => args.validate()?,
+                _ => {}
+            },
+            Self::Card(a) => {
+                if let cards::CardCommand::Effort(args) = &a.command {
+                    args.validate()?;
+                }
             }
-            if let boards::BoardCommand::ImportTrello(args) = &a.command {
-                args.validate()?;
-            }
-        }
-        if let Self::Board(a) = self {
-            if let boards::BoardCommand::Export(e) = &a.command {
-                e.validate()?;
-            }
+            _ => {}
         }
         if let Some(delivery) = self.export_delivery() {
             delivery.validate()?;

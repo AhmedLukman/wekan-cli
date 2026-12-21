@@ -2,12 +2,18 @@ use super::formatting::escape_terminal_controls as escape;
 use crate::command_result::{BoardImportSuccess, IcsImportSuccess, ZipImportSuccess};
 
 pub(super) fn trello(data: &crate::command_result::TrelloImportResult) -> String {
-    let mut output = format!(
-        "Imported Trello boards.\nBoard IDs: {}",
-        escape(&data.board_ids.join(", "))
-    );
+    let count = data.board_ids.len();
+    let noun = if count == 1 { "board" } else { "boards" };
+    let failed = data.errors.as_ref().map_or(0, Vec::len);
+    let mut output =
+        format!("Trello import: {count} {noun} reported as imported, {failed} failed.");
+    if count != 0 {
+        output.push_str(&format!(
+            "\nBoard IDs: {}",
+            escape(&data.board_ids.join(", "))
+        ));
+    }
     if let Some(errors) = &data.errors {
-        output.push_str(&format!("\nFailed boards: {}", errors.len()));
         for error in errors {
             let name = match &error.board {
                 crate::client::boards::trello_import::TrelloImportBoardName::String(name) => {

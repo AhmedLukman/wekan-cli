@@ -196,6 +196,7 @@ where
         };
         let mut target = self.target_resolver.resolve(&self.profile_store, policy)?;
         let profile = target.profile().to_owned();
+        let suggest_credential_recovery = command.suggest_credential_recovery();
         let result = match command {
             RootCommand::System(args) => {
                 commands::system::dispatch(args.command, target.client_factory()).await
@@ -345,6 +346,18 @@ where
             }
         };
         result.map_err(|error| {
+            let error = if error.code() == crate::error::ErrorCode::AuthenticationRejected
+                && suggest_credential_recovery
+            {
+                let message = format!(
+                    "{} {}",
+                    error.message(),
+                    commands::authenticated::credential_recovery(&profile)
+                );
+                error.with_message(message)
+            } else {
+                error
+            };
             let error = error.with_profile_context(profile);
             if policy.allows_initialization() {
                 error.with_profile_state(target.profile_created(), target.profile_active())

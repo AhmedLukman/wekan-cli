@@ -1749,6 +1749,34 @@ async fn commands_return_typed_results_and_canonical_submitted_fields() {
 }
 
 #[tokio::test]
+async fn cloud_panel_refusal_is_not_a_missing_board_in_any_card_list_scope() {
+    let server = MockServer::start().await;
+    let store = FakeCredentialStore::authenticated(&server);
+    let refusal = "There is no REST API at this address.";
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(format!("{refusal}\n")))
+        .expect(3)
+        .mount(&server)
+        .await;
+    for scope in [&[][..], &["--list", "l"], &["--swimlane", "s"]] {
+        let args = [&["list", "--board", "b"][..], scope].concat();
+        let error = dispatch(
+            card_command(&args),
+            &factory(&server),
+            &store,
+            &FakeConfirmationProvider::declining(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ServerError);
+        assert_eq!(error.details().http_status, Some(404));
+        assert_eq!(error.details().server_error.as_deref(), Some(refusal));
+        assert!(error.message().contains("Cloud Panel"));
+        assert!(!error.message().contains("board"));
+    }
+}
+
+#[tokio::test]
 async fn card_errors_map_not_found_and_id_mismatches() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -2007,8 +2035,16 @@ async fn remaining_card_read_commands_route_and_render_scope() {
         assert!(!render_success(OutputFormat::Human, &result).contains('\u{001b}'));
         if args[0] == "list" {
             let human = render_success(OutputFormat::Human, &result);
-            assert!(human.contains("COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT"));
-            assert!(human.contains("7  2030-01-02T03:04:05Z  5  2  3  "));
+            for field in [
+                "comments count: 7",
+                "last comment at: 2030-01-02T03:04:05Z",
+                "checklist items total: 5",
+                "checklist items finished: 2",
+                "attachments count: 3",
+                "assignee effort:",
+            ] {
+                assert!(human.contains(field), "{human}");
+            }
             assert!(human.contains(r#""unit":"hours""#));
             if args.contains(&"--swimlane") {
                 assert_eq!(value["data"]["swimlane_id"], "s");

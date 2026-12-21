@@ -22,7 +22,14 @@ pub(super) fn render_missing_fields(fields: &[MissingCardField]) -> String {
 pub(super) fn render_batch(batch: &crate::command_result::CardBatchResult) -> String {
     use crate::command_result::CardBatchResult;
     match batch {
-        CardBatchResult::CardBulkUpdate(data) => render_object(data),
+        CardBatchResult::CardBulkUpdate(data) => {
+            let updated = data.results.iter().filter(|item| item.updated).count();
+            format!(
+                "Bulk card update: {updated} updated, {} failed.\n{}",
+                data.results.len() - updated,
+                render_object(data)
+            )
+        }
         CardBatchResult::CardBulkCreate(data) => format!(
             "Bulk card creation: {} created, {} failed.\n{}",
             data.results
@@ -50,13 +57,52 @@ pub(super) fn render_batch(batch: &crate::command_result::CardBatchResult) -> St
     }
 }
 
-fn projection_column<T: serde::Serialize>(value: &Option<T>) -> String {
-    value
-        .as_ref()
-        .map(|fields| {
-            serde_json::to_string(fields).expect("card projection fields are serializable")
-        })
-        .unwrap_or_default()
+// The three projections have different fields. Keep the same layout and show
+// each projection's own details without requiring a terminal-wide table.
+fn card_rows<T: serde::Serialize>(cards: &[T]) -> String {
+    let mut lines = Vec::new();
+    for card in cards {
+        let mut value = serde_json::to_value(card).expect("card summaries are serializable");
+        let fields = value.as_object_mut().expect("card summaries are objects");
+        let id = fields
+            .remove("card_id")
+            .expect("card summaries include an ID");
+        let title = fields.remove("title").unwrap_or_default();
+        lines.push(format!(
+            "{}  {}",
+            escape_terminal_controls(id.as_str().expect("string card ID")),
+            escape_terminal_controls(title.as_str().unwrap_or("(untitled)"))
+        ));
+        for (name, value) in fields {
+            if value.is_null() || value.as_array().is_some_and(Vec::is_empty) {
+                continue;
+            }
+            let label = name.replace('_', " ");
+            let text = match value {
+                serde_json::Value::String(s) => escape_terminal_controls(s),
+                other => escape_terminal_controls(&other.to_string()),
+            };
+            lines.push(format!("  {label}: {text}"));
+        }
+    }
+    lines.join("\n")
+}
+
+pub(super) fn render_board_cards(
+    data: &crate::command_result::BoardCardCollectionSuccess,
+) -> String {
+    let mut output = if data.cards.is_empty() {
+        "No cards found.".to_owned()
+    } else {
+        card_rows(&data.cards)
+    };
+    if !data.removed_ids.is_empty() {
+        output.push_str(&format!(
+            "\nRemoved card IDs: {}",
+            escape_terminal_controls(&data.removed_ids.join(", "))
+        ));
+    }
+    output
 }
 
 pub(super) fn render_card_collection(data: &CardCollectionSuccess) -> String {
@@ -67,56 +113,21 @@ pub(super) fn render_card_collection(data: &CardCollectionSuccess) -> String {
             escape_terminal_controls(&data.board_id)
         );
     }
-    let mut lines = vec![
-        "ID  TITLE  DESCRIPTION  SWIMLANE  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS  COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT".to_owned(),
-    ];
-    lines.extend(data.cards.iter().map(|card| {
-        format!(
-            "{}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}  {}",
-            escape_terminal_controls(&card.card_id),
-            escape_terminal_controls(card.title.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.description.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.swimlane_id.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.received_at.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.start_at.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.due_at.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.end_at.as_deref().unwrap_or("")),
-            escape_terminal_controls(&card.assignees.join(",")),
-            card.sort
-                .as_ref()
-                .map(ToString::to_string)
-                .unwrap_or_default(),
-            escape_terminal_controls(card.board_id.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.modified_at.as_deref().unwrap_or("")),
-            escape_terminal_controls(card.date_last_activity.as_deref().unwrap_or("")),
-            escape_terminal_controls(&projection_column(&card.label_ids)),
-            escape_terminal_controls(&projection_column(&card.members)),
-            escape_terminal_controls(&projection_column(&card.custom_fields)),
-            card.comments_count,
-            escape_terminal_controls(card.last_comment_at.as_deref().unwrap_or("")),
-            card.checklist_items_total,
-            card.checklist_items_finished,
-            card.attachments_count,
-            escape_terminal_controls(&projection_column(&card.assignee_effort)),
-        )
-    }));
-    lines.join("\n")
+    card_rows(&data.cards)
 }
 
 pub(super) fn render_card_count(data: &crate::command_result::CardCountSuccess) -> String {
-    match &data.list_id {
-        Some(list_id) => format!(
-            "{} active cards in list {} on board {}.",
-            data.count,
-            escape_terminal_controls(list_id),
-            escape_terminal_controls(&data.board_id)
-        ),
-        None => format!(
-            "{} active cards on board {}.",
-            data.count,
-            escape_terminal_controls(&data.board_id)
-        ),
-    }
+    let noun = if data.count == 1 { "card" } else { "cards" };
+    let scope = data
+        .list_id
+        .as_ref()
+        .map(|id| format!(" in list {}", escape_terminal_controls(id)))
+        .unwrap_or_default();
+    format!(
+        "{} active {noun}{scope} on board {}.",
+        data.count,
+        escape_terminal_controls(&data.board_id)
+    )
 }
 
 pub(super) fn render_swimlane_cards(
@@ -129,55 +140,7 @@ pub(super) fn render_swimlane_cards(
             escape_terminal_controls(&data.board_id)
         );
     }
-    let mut lines =
-        vec!["ID  TITLE  DESCRIPTION  LIST  RECEIVED  START  DUE  END  ASSIGNEES  SORT  BOARD  MODIFIED  LAST ACTIVITY  LABELS  MEMBERS  CUSTOM FIELDS  COMMENTS  LAST COMMENT  CHECKLIST TOTAL  CHECKLIST FINISHED  ATTACHMENTS  ASSIGNEE EFFORT".to_owned()];
-    for card in &data.cards {
-        let assignees = card
-            .assignees
-            .as_ref()
-            .map(|values| {
-                values
-                    .iter()
-                    .map(|v| v.as_deref().unwrap_or("null"))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            })
-            .unwrap_or_default();
-        lines.push(
-            [
-                card.card_id.clone(),
-                card.title.clone().unwrap_or_default(),
-                card.description.clone().unwrap_or_default(),
-                card.list_id.clone().unwrap_or_default(),
-                card.received_at.clone().unwrap_or_default(),
-                card.start_at.clone().unwrap_or_default(),
-                card.due_at.clone().unwrap_or_default(),
-                card.end_at.clone().unwrap_or_default(),
-                assignees,
-                card.sort
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-                card.board_id.clone().unwrap_or_default(),
-                card.modified_at.clone().unwrap_or_default(),
-                card.date_last_activity.clone().unwrap_or_default(),
-                projection_column(&card.label_ids),
-                projection_column(&card.members),
-                projection_column(&card.custom_fields),
-                card.comments_count.to_string(),
-                card.last_comment_at.clone().unwrap_or_default(),
-                card.checklist_items_total.to_string(),
-                card.checklist_items_finished.to_string(),
-                card.attachments_count.to_string(),
-                projection_column(&card.assignee_effort),
-            ]
-            .iter()
-            .map(|v| escape_terminal_controls(v))
-            .collect::<Vec<_>>()
-            .join("  "),
-        );
-    }
-    lines.join("\n")
+    card_rows(&data.cards)
 }
 
 pub(super) fn render_card_detail<E: serde::Serialize>(data: &CardDetail<E>) -> String {

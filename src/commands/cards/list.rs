@@ -7,7 +7,8 @@ use crate::{
         SwimlaneCardCollectionSuccess, SwimlaneCardSummary,
     },
     commands::{
-        authenticated::AuthenticatedContext, client_error::map_client_error, transfer::identifier,
+        authenticated::AuthenticatedContext, client_error::map_client_error_with_not_found,
+        transfer::identifier,
     },
     credentials::CredentialStore,
     error::AppError,
@@ -48,7 +49,14 @@ pub(super) async fn execute(
             .client()
             .swimlane_cards(&args.board_id, &swimlane_id, context.record().token())
             .await
-            .map_err(|e| map_client_error(e, &redactor, "swimlane card collection"))?;
+            .map_err(|e| {
+                map_client_error_with_not_found(
+                    e,
+                    &redactor,
+                    "swimlane card collection",
+                    "The requested board was not found.",
+                )
+            })?;
         return Ok(CommandSuccess::SwimlaneCards(
             SwimlaneCardCollectionSuccess {
                 board_id: args.board_id,
@@ -92,7 +100,14 @@ pub(super) async fn execute(
                 context.record().token(),
             )
             .await
-            .map_err(|error| map_client_error(error, &redactor, "board cards"))?;
+            .map_err(|error| {
+                map_client_error_with_not_found(
+                    error,
+                    &redactor,
+                    "board cards",
+                    "The requested board was not found.",
+                )
+            })?;
         return Ok(CommandSuccess::BoardCards(BoardCardCollectionSuccess {
             cards: result.cards.into_iter().map(Into::into).collect(),
             removed_ids: result.removed_ids,
@@ -102,7 +117,14 @@ pub(super) async fn execute(
         .client()
         .board_list_cards(&args.board_id, &list_id, context.record().token())
         .await
-        .map_err(|error| map_client_error(error, &redactor, "board list card collection"))?;
+        .map_err(|error| {
+            map_client_error_with_not_found(
+                error,
+                &redactor,
+                "board list card collection",
+                "The requested board was not found.",
+            )
+        })?;
     Ok(CommandSuccess::CardCollection(CardCollectionSuccess {
         board_id: args.board_id,
         list_id,

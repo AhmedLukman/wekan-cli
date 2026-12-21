@@ -2,7 +2,7 @@ use crate::{
     client::{WekanClientFactory, cards::bulk::BulkCardUpdate},
     command_result::{BulkCardUpdateItem, BulkCardUpdateResult, CardBatchResult, CommandSuccess},
     commands::{
-        authenticated::AuthenticatedContext, client_error::map_client_error,
+        authenticated::AuthenticatedContext, client_error::map_client_error_with_not_found,
         custom_fields::non_empty,
     },
     credentials::CredentialStore,
@@ -41,7 +41,14 @@ pub(super) async fn execute(
         .client()
         .bulk_update_cards(&args.board_id, &cards, token)
         .await
-        .map_err(|err| map_client_error(err, &redactor, "bulk card update"))?;
+        .map_err(|err| {
+            map_client_error_with_not_found(
+                err,
+                &redactor,
+                "bulk card update",
+                "The requested board was not found.",
+            )
+        })?;
     super::finish(CardBatchResult::CardBulkUpdate(BulkCardUpdateResult {
         board_id: args.board_id,
         results: results

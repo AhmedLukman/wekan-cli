@@ -410,7 +410,7 @@ async fn ownership_and_self_disable_describe_their_effects_before_confirmation()
     assert!(
         requests[0]
             .prompt()
-            .contains("another active administrator")
+            .contains("leave your memberships unchanged")
     );
     assert!(
         requests[1]
@@ -422,6 +422,7 @@ async fn ownership_and_self_disable_describe_their_effects_before_confirmation()
             .prompt()
             .contains("deactivate your existing membership first")
     );
+    assert!(requests[2].prompt().contains("leave your login unchanged"));
     let prompt = requests[1].prompt();
     assert!(prompt.contains("You can lose access if that entry is inactive"));
     assert!(prompt.contains("first membership entry"));
@@ -771,6 +772,54 @@ async fn embedded_error_without_status_code_is_a_metadata_preserving_protocol_er
     assert_eq!(error.details().server_is_client_safe, Some(true));
 }
 
+#[tokio::test]
+async fn rejected_session_recovery_targets_the_explicit_profile() {
+    use crate::{
+        app::App,
+        config::{
+            ServerSelection,
+            profiles::{FileProfileStore, Profile, ProfileDocument, ProfileStore},
+        },
+    };
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let profiles = FileProfileStore::at(dir.path().to_owned());
+    let mut document = ProfileDocument::default();
+    document.insert(
+        "personal".into(),
+        Profile::new("https://personal.example/".into()),
+    );
+    document.insert("work".into(), Profile::new(format!("{}/", server.uri())));
+    document.set_active_profile(Some("personal".into()));
+    profiles.lock_mutation().unwrap().save(document).unwrap();
+    let app = App::with_profile_store(
+        ServerSelection::new(None, Some("work".into()), false),
+        FakeCredentialStore::authenticated(&server, "user-1"),
+        FakeSecrets::new("unused"),
+        profiles,
+    );
+    for (resource, action) in [("user", "current"), ("auth", "status")] {
+        let command = Cli::try_parse_from(["wekan", resource, action])
+            .unwrap()
+            .command;
+        let error = app.execute(command).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::AuthenticationRejected);
+        assert_eq!(error.details().profile.as_deref(), Some("work"));
+        assert!(
+            error
+                .message()
+                .contains("wekan --profile work auth logout --local-only")
+        );
+        assert!(error.message().contains("wekan --profile work auth login"));
+        assert!(error.message().contains("--yes"));
+        assert!(!error.message().contains("wekan auth logout"));
+    }
+}
+
 #[test]
 fn response_failures_use_http_status_and_transport_exit_codes() {
     let token = SecretString::from("user-token".to_owned());
@@ -787,12 +836,7 @@ fn response_failures_use_http_status_and_transport_exit_codes() {
         "user lookup",
     );
     assert_eq!(rejected.code(), ErrorCode::AuthenticationRejected);
-    assert!(
-        rejected
-            .message()
-            .contains("auth logout --local-only --yes")
-    );
-    assert!(rejected.message().contains("then log in again"));
+    assert!(rejected.message().contains("authentication"));
 
     let forbidden = super::map_client_error(
         ClientError::ResponseTooLarge {

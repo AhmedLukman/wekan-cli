@@ -744,7 +744,7 @@ fn user_detail_output_is_typed_secret_free_and_terminal_safe() {
         });
     let human = render_success(OutputFormat::Human, &disabled);
     assert!(!human.contains("Disabled login for"));
-    assert!(human.contains("Login-disable request left unchanged"));
+    assert!(human.contains("Wekan left login unchanged for user"));
     assert!(!human.contains("still permits new REST logins"));
     let json: serde_json::Value =
         serde_json::from_str(&render_success(OutputFormat::Json, &disabled)).unwrap();
@@ -1639,5 +1639,74 @@ async fn staged_export_cleanup_and_saved_file_diagnostics_survive_output_errors(
     human.destination = "unsafe\u{1b}]52;c;payload\u{7}".into();
     assert!(
         !render_success(OutputFormat::Human, &CommandSuccess::Exported(human)).contains('\u{1b}')
+    );
+}
+
+#[test]
+fn human_counts_and_empty_collections_are_consistent() {
+    use crate::command_result::{
+        AttachmentCollectionSuccess, AttachmentScope, BoardCardCollectionSuccess, BoardComments,
+        BulkCardUpdateItem, BulkCardUpdateResult, CardBatchResult, CardCountSuccess,
+    };
+    for list_id in [None, Some("l".to_owned())] {
+        for (count, expected) in [
+            (0, "0 active cards "),
+            (1, "1 active card "),
+            (2, "2 active cards "),
+        ] {
+            let summary = CardCountSuccess {
+                board_id: "b".into(),
+                list_id: list_id.clone(),
+                count,
+            };
+            assert!(super::cards::render_card_count(&summary).starts_with(expected));
+        }
+    }
+    let comments = BoardComments {
+        board_id: "b".into(),
+        comments: vec![],
+    };
+    assert_eq!(
+        super::comments::render_board_comments(&comments),
+        "No comments found on board b."
+    );
+    let cards = BoardCardCollectionSuccess {
+        cards: vec![],
+        removed_ids: vec!["old\ncard".into()],
+    };
+    assert_eq!(
+        super::cards::render_board_cards(&cards),
+        "No cards found.\nRemoved card IDs: old\\ncard"
+    );
+    let attachments = AttachmentCollectionSuccess {
+        board_id: "b".into(),
+        swimlane_id: None,
+        list_id: None,
+        card_id: None,
+        requested_scope: AttachmentScope::Board,
+        effective_scope: AttachmentScope::Board,
+        count: 0,
+        attachments: vec![],
+    };
+    assert_eq!(
+        super::attachments::list(&attachments),
+        "No attachments found."
+    );
+    let batch = CardBatchResult::CardBulkUpdate(BulkCardUpdateResult {
+        board_id: "b".into(),
+        results: [true, false]
+            .into_iter()
+            .map(|updated| BulkCardUpdateItem {
+                card_id: if updated { "present" } else { "missing" }.into(),
+                status: if updated { 200 } else { 404 },
+                updated,
+                reason: None,
+                code: None,
+                missing_fields: None,
+            })
+            .collect(),
+    });
+    assert!(
+        super::cards::render_batch(&batch).starts_with("Bulk card update: 1 updated, 1 failed.")
     );
 }

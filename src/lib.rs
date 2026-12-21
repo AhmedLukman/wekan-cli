@@ -54,7 +54,12 @@ async fn run_command() -> ExitCode {
         }
         Err(error) => {
             let requested_output = OutputFormat::detect_from_args(&args);
-            let app_error = AppError::invalid_input(error.to_string());
+            let diagnostic = error.to_string();
+            let message = diagnostic
+                .strip_prefix("error: ")
+                .unwrap_or(&diagnostic)
+                .trim_end();
+            let app_error = AppError::invalid_input(message);
             eprintln!("{}", render_error(requested_output, &app_error));
             return app_error.exit_code().into();
         }
