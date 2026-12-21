@@ -4,7 +4,7 @@ Wekan CLI is an agent-first, human-friendly command-line client for Wekan. It
 provides deterministic commands, stable JSON output, explicit errors, native
 credential storage, and confirmation gates for destructive operations.
 
-Wekan CLI **v4.0.0** supports **Wekan v13.65** exclusively.
+Wekan CLI **v4.1.0** supports **Wekan v13.65** exclusively.
 When upgrading from CLI v3, update scripts that edit boards, lists, swimlanes
 or cards to pass the current `--revision`. See
 [conditional edits](docs/agent-contract.md#conditional-edits) for the affected commands.

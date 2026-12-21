@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-21
+
 ### Changed
 
 - Commands start faster, and large card and comment lists use less time and memory. File uploads through `api request` and board imports also use larger chunks for faster transfers.

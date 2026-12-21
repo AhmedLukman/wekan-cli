@@ -797,7 +797,7 @@ async fn rejected_session_recovery_targets_the_explicit_profile() {
     document.set_active_profile(Some("personal".into()));
     profiles.lock_mutation().unwrap().save(document).unwrap();
     let app = App::with_profile_store(
-        ServerSelection::new(None, Some("work".into()), false),
+        ServerSelection::new(Some(server.uri()), Some("work".into()), false),
         FakeCredentialStore::authenticated(&server, "user-1"),
         FakeSecrets::new("unused"),
         profiles,
