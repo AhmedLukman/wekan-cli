@@ -5,11 +5,10 @@ use reqwest::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncRead;
-use tokio_util::io::ReaderStream;
 
 use super::{ClientError, WekanClient, require_non_empty};
 use crate::client::imports::PreparedImportRequest;
-use crate::client::transport::decode_success;
+use crate::client::transport::{decode_success, upload_body};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -597,7 +596,7 @@ impl WekanClient {
             .header(ACCEPT, "application/json")
             .header(CONTENT_TYPE, "application/octet-stream")
             .header(CONTENT_LENGTH, length)
-            .body(reqwest::Body::wrap_stream(ReaderStream::new(reader)));
+            .body(upload_body(reader));
         if let Some(timeout) = timeout {
             request = request.timeout(timeout);
         }
@@ -757,7 +756,7 @@ impl WekanClient {
             .header(ACCEPT, "application/json")
             .header(CONTENT_TYPE, "application/zip")
             .header(CONTENT_LENGTH, length)
-            .body(reqwest::Body::wrap_stream(ReaderStream::new(reader)));
+            .body(upload_body(reader));
         if !query_token {
             request = request.bearer_auth(token.expose_secret());
         }

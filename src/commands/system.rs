@@ -1,4 +1,4 @@
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use super::client_error::map_client_error;
 use crate::{
@@ -6,11 +6,7 @@ use crate::{
     redaction::Redactor,
 };
 
-#[derive(Debug, Args)]
-pub struct SystemArgs {
-    #[command(subcommand)]
-    pub command: SystemCommand,
-}
+pub type SystemArgs = super::CommandGroup<SystemCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum SystemCommand {

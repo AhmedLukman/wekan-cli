@@ -3,18 +3,14 @@ mod request;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct ApiArgs {
-    #[command(subcommand)]
-    pub command: ApiCommand,
-}
+pub type ApiArgs = super::CommandGroup<ApiCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum ApiCommand {

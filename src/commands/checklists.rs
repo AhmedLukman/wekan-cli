@@ -4,18 +4,14 @@ mod get;
 mod list;
 mod update;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct ChecklistArgs {
-    #[command(subcommand)]
-    pub command: ChecklistCommand,
-}
+pub type ChecklistArgs = super::CommandGroup<ChecklistCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum ChecklistCommand {

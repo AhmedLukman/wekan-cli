@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Commands start faster, and large card and comment lists use less time and memory. File uploads through `api request` and board imports also use larger chunks for faster transfers.
 - Typed commands now return `not_found` for previously misclassified missing users, boards, cards, parent comments, assignees and bot runs. These cases previously returned `server_error`. HTTP 404 and exit 5 are unchanged.
 - Failures opening or inspecting `api request --body-file` now return `file_io_error` and exit 4. Invalid arguments still return `invalid_input` and exit 2.
 - Human output uses consistent card and comment lists, singular and plural counts, empty states and bulk update totals. JSON success fields are unchanged.

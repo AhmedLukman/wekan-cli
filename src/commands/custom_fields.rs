@@ -7,12 +7,10 @@ use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
-use clap::{Args, Subcommand};
-#[derive(Debug, Args)]
-pub struct CustomFieldArgs {
-    #[command(subcommand)]
-    pub command: CustomFieldCommand,
-}
+use clap::Subcommand;
+
+pub type CustomFieldArgs = super::CommandGroup<CustomFieldCommand>;
+
 #[derive(Debug, Subcommand)]
 pub enum CustomFieldCommand {
     /// List board custom-field definitions.

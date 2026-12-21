@@ -19,7 +19,7 @@ use std::{
     process::ExitCode,
 };
 
-use clap::{CommandFactory, Parser, error::ErrorKind};
+use clap::{CommandFactory, error::ErrorKind};
 
 use crate::{
     app::App,
@@ -40,7 +40,7 @@ pub fn run() -> impl std::future::Future<Output = ExitCode> {
 
 async fn run_command() -> ExitCode {
     let args: Vec<OsString> = env::args_os().collect();
-    let cli = match Cli::try_parse_from(&args) {
+    let cli = match cli::parse_for_execution(&args) {
         Ok(cli) => cli,
         Err(error)
             if matches!(

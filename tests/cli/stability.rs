@@ -21,6 +21,17 @@ fn command_paths() -> Vec<Vec<String>> {
 }
 
 #[test]
+fn help_completions_cover_every_command_path() {
+    let mut root = wekan_cli::command();
+    root.build();
+    let mut normal = Vec::new();
+    let mut help = Vec::new();
+    commands(&root, Vec::new(), &mut normal);
+    commands(root.find_subcommand("help").unwrap(), Vec::new(), &mut help);
+    assert_eq!(help, normal);
+}
+
+#[test]
 fn every_command_has_text_help_and_structured_usage_errors() {
     for path in command_paths() {
         let label = format!("wekan {}", path.join(" "));

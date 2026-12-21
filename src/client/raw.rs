@@ -11,7 +11,6 @@ use reqwest::{
 use secrecy::{ExposeSecret, SecretString};
 use thiserror::Error;
 use tokio::io::AsyncRead;
-use tokio_util::io::ReaderStream;
 
 use super::{ClientError, ServerUrl, WekanClient, WekanClientFactory};
 
@@ -31,7 +30,7 @@ impl RawApiRequestBody {
     fn into_reqwest_body(self) -> Body {
         match self {
             Self::Text(body) => Body::from(body),
-            Self::Reader(reader) => Body::wrap_stream(ReaderStream::new(reader)),
+            Self::Reader(reader) => super::transport::upload_body(reader),
         }
     }
 }
@@ -87,21 +86,20 @@ impl RawApiResponse {
         self.response.headers()
     }
 
-    pub(crate) async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, ClientError> {
-        let status = self.response.status();
-        let retry_after_seconds = self
-            .response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok());
+    pub(crate) async fn next_chunk(
+        &mut self,
+    ) -> Result<Option<impl std::ops::Deref<Target = [u8]>>, ClientError> {
         self.response
             .chunk()
             .await
-            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
             .map_err(|source| ClientError::ResponseBody {
-                status,
-                retry_after_seconds,
+                status: self.response.status(),
+                retry_after_seconds: self
+                    .response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok()),
                 source: source.without_url(),
             })
     }

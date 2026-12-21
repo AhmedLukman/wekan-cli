@@ -2,17 +2,13 @@ mod list;
 mod show;
 mod topics;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{command_result::CommandSuccess, error::AppError};
 
 pub use self::{list::ListArgs, show::ShowArgs};
 
-#[derive(Debug, Args)]
-pub struct SkillArgs {
-    #[command(subcommand)]
-    pub command: SkillCommand,
-}
+pub type SkillArgs = super::CommandGroup<SkillCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum SkillCommand {

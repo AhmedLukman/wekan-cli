@@ -1096,6 +1096,61 @@ async fn list_responses_preserve_embedded_errors_and_reject_malformed_or_oversiz
 }
 
 #[tokio::test]
+async fn card_collections_preserve_nested_diagnostics_and_embedded_errors() {
+    use wekan_cli::client::ResponseDecodeKind;
+
+    let server = MockServer::start().await;
+    let card = json!({
+        "_id":"c", "commentsCount":0, "lastCommentAt":null, "checklistItemsTotal":0,
+        "checklistItemsFinished":0, "attachmentsCount":0,
+        "customFields":[{"_id":"f", "value":2.5}]
+    });
+    let mut invalid = card.clone();
+    invalid["customFields"][0]["future"] = json!("private-value");
+    for (board, body) in [
+        ("all", json!([card, invalid])),
+        ("changes", json!({"cards":[card, invalid], "removedIds":[]})),
+        ("denied", json!({"error":"forbidden", "statusCode":403})),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/boards/{board}/cards")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let client = client(&server);
+    let since = Some("2026-01-01T00:00:00Z");
+    for (board, filter, location) in [
+        ("all", None, "/1/customFields/0/future"),
+        ("changes", since, "/cards/1/customFields/0/future"),
+    ] {
+        let error = client
+            .board_cards(board, filter, &user_token())
+            .await
+            .unwrap_err();
+        assert!(!format!("{error:?}").contains("private-value"));
+        let ClientError::Protocol {
+            diagnostic: Some(diagnostic),
+            success_status_received: true,
+            ..
+        } = error
+        else {
+            panic!("expected a strict response diagnostic");
+        };
+        assert_eq!(diagnostic.kind, ResponseDecodeKind::UnknownField);
+        assert_eq!(diagnostic.path, location);
+    }
+    assert!(matches!(
+        client.board_cards("denied", since, &user_token()).await,
+        Err(ClientError::EmbeddedServer {
+            wekan_status_code: 403,
+            ..
+        })
+    ));
+}
+
+#[tokio::test]
 async fn card_responses_decode_complete_documents_and_normalize_omissions() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

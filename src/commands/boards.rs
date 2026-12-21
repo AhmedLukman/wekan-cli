@@ -22,7 +22,7 @@ mod rename;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory,
@@ -32,11 +32,7 @@ use crate::{
     input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct BoardArgs {
-    #[command(subcommand)]
-    pub command: BoardCommand,
-}
+pub type BoardArgs = super::CommandGroup<BoardCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum BoardCommand {

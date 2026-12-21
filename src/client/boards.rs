@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{ClientError, WekanClient, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    transport::{decode_collection, decode_success},
+};
 
 pub mod attachments;
 pub mod card_settings;
@@ -594,7 +597,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let boards = decode_success(&body, "public boards", true)?;
+        let boards = decode_collection(&body, "public boards")?;
         validate_board_summaries(boards, "public boards")
     }
 

@@ -29,59 +29,100 @@ pub mod users;
 #[cfg(test)]
 mod tests;
 
-use clap::Subcommand;
+use clap::{ArgMatches, Args, Command, FromArgMatches, Subcommand};
+
+/// Only the executable defers building a family's subcommands until selected.
+#[derive(Debug)]
+pub struct CommandGroup<C, const DEFER: bool = false> {
+    pub command: C,
+}
+
+impl<C: Subcommand, const DEFER: bool> Args for CommandGroup<C, DEFER> {
+    fn augment_args(cmd: Command) -> Command {
+        let cmd = if DEFER {
+            cmd.defer(C::augment_subcommands)
+        } else {
+            C::augment_subcommands(cmd)
+        };
+        cmd.subcommand_required(true).arg_required_else_help(true)
+    }
+
+    fn augment_args_for_update(cmd: Command) -> Command {
+        C::augment_subcommands(cmd)
+            .subcommand_required(false)
+            .arg_required_else_help(false)
+    }
+}
+
+impl<C: FromArgMatches, const DEFER: bool> FromArgMatches for CommandGroup<C, DEFER> {
+    fn from_arg_matches(matches: &ArgMatches) -> Result<Self, clap::Error> {
+        C::from_arg_matches(matches).map(|command| Self { command })
+    }
+
+    fn from_arg_matches_mut(matches: &mut ArgMatches) -> Result<Self, clap::Error> {
+        C::from_arg_matches_mut(matches).map(|command| Self { command })
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &ArgMatches) -> Result<(), clap::Error> {
+        self.command.update_from_arg_matches(matches)
+    }
+
+    fn update_from_arg_matches_mut(&mut self, matches: &mut ArgMatches) -> Result<(), clap::Error> {
+        self.command.update_from_arg_matches_mut(matches)
+    }
+}
 
 #[derive(Debug, Subcommand)]
-pub enum RootCommand {
+pub enum RootCommand<const DEFER: bool = false> {
     /// Maintain this Wekan CLI installation.
     #[command(name = "self")]
-    SelfManagement(self_management::SelfArgs),
+    SelfManagement(CommandGroup<self_management::SelfCommand, DEFER>),
     /// Read agent guidance embedded in this CLI version.
-    Skill(skill::SkillArgs),
+    Skill(CommandGroup<skill::SkillCommand, DEFER>),
     /// Inspect public Wekan system status.
-    System(system::SystemArgs),
+    System(CommandGroup<system::SystemCommand, DEFER>),
     /// Report domains and configure global settings, organizations, and teams.
-    Admin(Box<admin::AdminArgs>),
+    Admin(Box<CommandGroup<admin::AdminCommand, DEFER>>),
     /// Inspect and manage board automation rules.
-    Rule(rules::RuleArgs),
+    Rule(CommandGroup<rules::RuleCommand, DEFER>),
     /// Inspect and manage board integrations and webhook subscriptions.
-    Integration(integrations::IntegrationArgs),
+    Integration(CommandGroup<integrations::IntegrationCommand, DEFER>),
     /// Inspect and manage card dependency lines.
-    Dependency(dependencies::DependencyArgs),
+    Dependency(CommandGroup<dependencies::DependencyCommand, DEFER>),
     /// Inspect, transfer and manage Wekan attachments.
-    Attachment(attachments::AttachmentArgs),
+    Attachment(CommandGroup<attachments::AttachmentCommand, DEFER>),
     /// Send a low-level request to the selected Wekan server.
-    Api(api::ApiArgs),
+    Api(CommandGroup<api::ApiCommand, DEFER>),
 
     /// Authenticate with a Wekan server.
-    Auth(auth::AuthArgs),
+    Auth(CommandGroup<auth::AuthCommand, DEFER>),
 
     /// Manage named local Wekan server profiles.
-    Profile(profile::ProfileArgs),
+    Profile(CommandGroup<profile::ProfileCommand, DEFER>),
 
     /// Inspect and administer Wekan users.
-    User(users::UserArgs),
+    User(CommandGroup<users::UserCommand, DEFER>),
 
     /// Inspect and manage Wekan boards.
-    Board(boards::BoardArgs),
+    Board(CommandGroup<boards::BoardCommand, DEFER>),
 
     /// Inspect and manage lists on Wekan boards.
-    List(lists::ListArgs),
+    List(CommandGroup<lists::ListCommand, DEFER>),
 
     /// Inspect and manage cards in Wekan board lists.
-    Card(Box<cards::CardArgs>),
+    Card(Box<CommandGroup<cards::CardCommand, DEFER>>),
 
     /// Inspect and manage checklists on Wekan cards.
-    Checklist(checklists::ChecklistArgs),
+    Checklist(CommandGroup<checklists::ChecklistCommand, DEFER>),
 
     /// Inspect and manage comments on Wekan cards.
-    Comment(comments::CommentArgs),
+    Comment(CommandGroup<comments::CommentCommand, DEFER>),
 
     /// Inspect and manage custom-field definitions.
-    CustomField(custom_fields::CustomFieldArgs),
+    CustomField(CommandGroup<custom_fields::CustomFieldCommand, DEFER>),
 
     /// Inspect and manage swimlanes on Wekan boards.
-    Swimlane(swimlanes::SwimlaneArgs),
+    Swimlane(CommandGroup<swimlanes::SwimlaneCommand, DEFER>),
 }
 
 impl RootCommand {

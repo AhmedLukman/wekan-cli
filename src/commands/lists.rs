@@ -9,18 +9,14 @@ mod update;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct ListArgs {
-    #[command(subcommand)]
-    pub command: ListCommand,
-}
+pub type ListArgs = super::CommandGroup<ListCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum ListCommand {

@@ -9,7 +9,11 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Number;
 
-use super::{ClientError, WekanClient, boards::BoardSummary, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    boards::BoardSummary,
+    transport::{decode_collection, decode_success},
+};
 
 #[derive(Debug)]
 pub struct CreateUserRequest {
@@ -476,7 +480,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        decode_success(&body, "current-user cards", true)
+        decode_collection(&body, "current-user cards")
     }
 
     pub async fn users(&self, token: &SecretString) -> Result<Vec<UserSummary>, ClientError> {
@@ -488,7 +492,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        decode_success(&body, "users", true)
+        decode_collection(&body, "users")
     }
 
     pub async fn user(
@@ -555,7 +559,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        decode_success(&body, "user boards", true)
+        decode_collection(&body, "user boards")
     }
 
     pub async fn user_action(

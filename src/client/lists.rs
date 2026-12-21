@@ -5,7 +5,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Number;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{ClientError, WekanClient, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    transport::{decode_collection, decode_success},
+};
 
 mod archival;
 mod transfer;
@@ -192,7 +195,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let lists = decode_success(&body, "board list collection", true)?;
+        let lists = decode_collection(&body, "board list collection")?;
         validate_list_summaries(lists)
     }
 

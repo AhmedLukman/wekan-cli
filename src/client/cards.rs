@@ -4,7 +4,11 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Number;
 
-use super::{ClientError, WekanClient, decoding::decode_value, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    decoding::decode_value,
+    transport::{decode_collection, decode_success},
+};
 
 mod archival;
 pub mod bot_runs;
@@ -512,7 +516,7 @@ impl WekanClient {
                 MAX_CARD_COLLECTION_RESPONSE_BYTES,
             )
             .await?;
-        let cards = decode_success(&body, "board list card collection", true)?;
+        let cards = decode_collection(&body, "board list card collection")?;
         validate_card_summaries(cards)
     }
 

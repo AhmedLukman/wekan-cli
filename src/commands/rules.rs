@@ -13,11 +13,8 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 
-#[derive(Debug, Args)]
-pub struct RuleArgs {
-    #[command(subcommand)]
-    pub command: RuleCommand,
-}
+pub type RuleArgs = super::CommandGroup<RuleCommand>;
+
 #[derive(Debug, Subcommand)]
 pub enum RuleCommand {
     /// List a board's automation rules and embedded trigger/action fields.

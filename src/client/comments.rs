@@ -3,7 +3,10 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{ClientError, WekanClient, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    transport::{decode_collection, decode_success},
+};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
@@ -132,7 +135,7 @@ impl WekanClient {
                 64 * 1024 * 1024,
             )
             .await?;
-        let comments: Vec<BoardComment> = decode_success(&bytes, "board comments", true)?;
+        let comments: Vec<BoardComment> = decode_collection(&bytes, "board comments")?;
         for item in &comments {
             require_non_empty(&item.card_id, "board comments", "card id")?;
             require_non_empty(&item.comment_id, "board comments", "comment id")?;
@@ -185,7 +188,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let comments = decode_success(&body, "card comment collection", true)?;
+        let comments = decode_collection(&body, "card comment collection")?;
         validate_comment_summaries(comments)
     }
 

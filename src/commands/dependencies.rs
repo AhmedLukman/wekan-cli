@@ -14,11 +14,7 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 
-#[derive(Debug, Args)]
-pub struct DependencyArgs {
-    #[command(subcommand)]
-    pub command: DependencyCommand,
-}
+pub type DependencyArgs = super::CommandGroup<DependencyCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum DependencyCommand {

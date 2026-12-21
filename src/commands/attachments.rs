@@ -13,13 +13,9 @@ use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
-#[derive(Debug, Args)]
-pub struct AttachmentArgs {
-    #[command(subcommand)]
-    pub command: AttachmentCommand,
-}
+pub type AttachmentArgs = super::CommandGroup<AttachmentCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum AttachmentCommand {

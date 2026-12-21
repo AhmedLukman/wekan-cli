@@ -8,7 +8,7 @@ mod use_profile;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 pub use self::{
     add::AddArgs, list::ListArgs, remove::RemoveArgs, show::ShowArgs, update::UpdateArgs,
@@ -23,11 +23,7 @@ use crate::{
     input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct ProfileArgs {
-    #[command(subcommand)]
-    pub command: ProfileCommand,
-}
+pub type ProfileArgs = super::CommandGroup<ProfileCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum ProfileCommand {

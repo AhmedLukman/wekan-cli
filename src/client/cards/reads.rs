@@ -7,7 +7,7 @@ use super::{
     CardDocument, ClientError, MAX_CARD_COLLECTION_RESPONSE_BYTES, WekanClient, require_non_empty,
     validate_card_read, validate_optional_date_time, validate_optional_id,
 };
-use crate::client::transport::decode_success;
+use crate::client::transport::{decode_collection, decode_success};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
@@ -122,10 +122,10 @@ impl WekanClient {
             )
             .await?;
         let changes = if since.is_some() {
-            decode_success(&bytes, "board card changes", true)?
+            decode_collection(&bytes, "board card changes")?
         } else {
             BoardCardChanges {
-                cards: decode_success(&bytes, "board cards", true)?,
+                cards: decode_collection(&bytes, "board cards")?,
                 removed_ids: Vec::new(),
             }
         };
@@ -172,7 +172,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let entries: Vec<HistoryEntry> = decode_success(&bytes, "card history", true)?;
+        let entries: Vec<HistoryEntry> = decode_collection(&bytes, "card history")?;
         for entry in &entries {
             super::validate_date_time(&entry.date, "date", "card history")?;
         }
@@ -263,8 +263,7 @@ impl WekanClient {
                 MAX_CARD_COLLECTION_RESPONSE_BYTES,
             )
             .await?;
-        let cards: Vec<SwimlaneCardSummary> =
-            decode_success(&body, "swimlane card collection", true)?;
+        let cards: Vec<SwimlaneCardSummary> = decode_collection(&body, "swimlane card collection")?;
         for card in &cards {
             require_non_empty(&card.card_id, "swimlane card collection", "card id")?;
             validate_optional_id(

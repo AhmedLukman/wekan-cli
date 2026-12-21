@@ -1,4 +1,8 @@
-use super::formatting::{escape_terminal_controls, render_named_value_complete, render_object};
+use std::fmt::Write;
+
+use super::formatting::{
+    escape_terminal_controls, push_terminal_text, render_named_value_complete, render_object,
+};
 use crate::command_result::{
     CardArchiveSuccess, CardCollectionSuccess, CardCreateSuccess, CardCustomFieldQuerySuccess,
     CardCustomFieldSetSuccess, CardDeleteSuccess, CardDetail, CardRestoreSuccess,
@@ -60,32 +64,37 @@ pub(super) fn render_batch(batch: &crate::command_result::CardBatchResult) -> St
 // The three projections have different fields. Keep the same layout and show
 // each projection's own details without requiring a terminal-wide table.
 fn card_rows<T: serde::Serialize>(cards: &[T]) -> String {
-    let mut lines = Vec::new();
+    let mut output = String::new();
     for card in cards {
-        let mut value = serde_json::to_value(card).expect("card summaries are serializable");
-        let fields = value.as_object_mut().expect("card summaries are objects");
-        let id = fields
-            .remove("card_id")
-            .expect("card summaries include an ID");
-        let title = fields.remove("title").unwrap_or_default();
-        lines.push(format!(
-            "{}  {}",
-            escape_terminal_controls(id.as_str().expect("string card ID")),
-            escape_terminal_controls(title.as_str().unwrap_or("(untitled)"))
-        ));
+        let value = serde_json::to_value(card).expect("card summaries are serializable");
+        let fields = value.as_object().expect("card summaries are objects");
+        if !output.is_empty() {
+            output.push('\n');
+        }
+        push_terminal_text(
+            &mut output,
+            value["card_id"].as_str().expect("string card ID"),
+        );
+        output.push_str("  ");
+        push_terminal_text(&mut output, value["title"].as_str().unwrap_or("(untitled)"));
         for (name, value) in fields {
-            if value.is_null() || value.as_array().is_some_and(Vec::is_empty) {
+            if matches!(name.as_str(), "card_id" | "title")
+                || value.is_null()
+                || value.as_array().is_some_and(Vec::is_empty)
+            {
                 continue;
             }
-            let label = name.replace('_', " ");
-            let text = match value {
-                serde_json::Value::String(s) => escape_terminal_controls(s),
-                other => escape_terminal_controls(&other.to_string()),
-            };
-            lines.push(format!("  {label}: {text}"));
+            output.push_str("\n  ");
+            output.extend(name.chars().map(|c| if c == '_' { ' ' } else { c }));
+            output.push_str(": ");
+            match value {
+                serde_json::Value::String(s) => push_terminal_text(&mut output, s),
+                serde_json::Value::Number(n) => write!(output, "{n}").expect("writing to a string"),
+                other => push_terminal_text(&mut output, &other.to_string()),
+            }
         }
     }
-    lines.join("\n")
+    output
 }
 
 pub(super) fn render_board_cards(

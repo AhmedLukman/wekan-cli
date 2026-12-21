@@ -13,6 +13,62 @@ fn help_is_text_on_stdout() {
 }
 
 #[test]
+fn help_subcommand_reaches_nested_commands() {
+    for path in [&["card", "list"][..], &["checklist", "item", "get"][..]] {
+        let help = wekan().arg("help").args(path).output().unwrap();
+        let direct = wekan().args(path).arg("--help").output().unwrap();
+        assert!(help.status.success() && direct.status.success());
+        assert_eq!(help.stdout, direct.stdout);
+        assert!(help.stderr.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn large_collection_output_preserves_the_envelope_and_reports_write_failures() {
+    use wekan_cli::{
+        command_result::{BoardCommentSummary, BoardComments, CommandSuccess},
+        exit_code::StableExitCode,
+        output::{OutputFormat, render_success, write_success},
+    };
+    let collection = || {
+        CommandSuccess::BoardComments(BoardComments {
+            board_id: "b".into(),
+            comments: vec![BoardCommentSummary {
+                comment_id: "m".into(),
+                text: "a\né\u{85}".repeat(4096),
+                author_id: "u".into(),
+                card_id: "c".into(),
+                created_at: None,
+                modified_at: None,
+                parent_id: String::new(),
+            }],
+        })
+    };
+    let expected = render_success(OutputFormat::Json, &collection()) + "\n";
+    let mut bytes = Vec::new();
+    write_success(
+        OutputFormat::Json,
+        collection(),
+        &mut bytes,
+        &mut Vec::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bytes, expected.as_bytes());
+
+    let mut limited = [0u8; 128];
+    let error = write_success(
+        OutputFormat::Json,
+        collection(),
+        &mut limited.as_mut_slice(),
+        &mut Vec::new(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.exit_code(), StableExitCode::Transport);
+}
+
+#[test]
 fn parser_errors_honor_output_overrides_across_command_levels() {
     let success = wekan()
         .args(["--output", "human", "profile", "list", "--output=json"])

@@ -8,11 +8,12 @@ use reqwest::{
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncRead;
-use tokio_util::io::ReaderStream;
 
 use super::import::BoardImportRequest;
 use crate::client::{
-    ClientError, WekanClient, imports::PreparedImportRequest, transport::decode_success,
+    ClientError, WekanClient,
+    imports::PreparedImportRequest,
+    transport::{decode_success, upload_body},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -110,7 +111,7 @@ impl WekanClient {
             .post(endpoint)
             .header(CONTENT_TYPE, "application/zip")
             .header(CONTENT_LENGTH, length)
-            .body(reqwest::Body::wrap_stream(ReaderStream::new(reader)));
+            .body(upload_body(reader));
         self.send_trello_import(request, TrelloImportFormat::Zip, token, auth, timeout)
             .await
     }

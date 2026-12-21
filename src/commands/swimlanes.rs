@@ -8,18 +8,14 @@ mod update;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory, command_result::CommandSuccess, credentials::CredentialStore,
     error::AppError, input::ConfirmationProvider,
 };
 
-#[derive(Debug, Args)]
-pub struct SwimlaneArgs {
-    #[command(subcommand)]
-    pub command: SwimlaneCommand,
-}
+pub type SwimlaneArgs = super::CommandGroup<SwimlaneCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum SwimlaneCommand {

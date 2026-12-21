@@ -99,12 +99,18 @@ pub(super) fn two_column_table(
 
 pub(super) fn escape_terminal_controls(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
-    for character in value.chars() {
+    push_terminal_text(&mut escaped, value);
+    escaped
+}
+
+pub(super) fn push_terminal_text(output: &mut String, value: &str) {
+    let mut start = 0;
+    for (index, character) in value.char_indices() {
         if character.is_control() {
-            escaped.extend(character.escape_default());
-        } else {
-            escaped.push(character);
+            output.push_str(&value[start..index]);
+            output.extend(character.escape_default());
+            start = index + character.len_utf8();
         }
     }
-    escaped
+    output.push_str(&value[start..]);
 }

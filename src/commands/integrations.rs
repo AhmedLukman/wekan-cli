@@ -19,11 +19,7 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 
-#[derive(Debug, Args)]
-pub struct IntegrationArgs {
-    #[command(subcommand)]
-    pub command: IntegrationCommand,
-}
+pub type IntegrationArgs = super::CommandGroup<IntegrationCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum IntegrationCommand {

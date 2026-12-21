@@ -21,7 +21,7 @@ mod update;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::WekanClientFactory,
@@ -46,11 +46,7 @@ fn redact_missing_fields(
         .collect()
 }
 
-#[derive(Debug, Args)]
-pub struct CardArgs {
-    #[command(subcommand)]
-    pub command: CardCommand,
-}
+pub type CardArgs = super::CommandGroup<CardCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum CardCommand {

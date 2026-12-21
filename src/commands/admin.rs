@@ -16,13 +16,10 @@ use crate::{
     error::AppError,
     input::ConfirmationProvider,
 };
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
-#[derive(Debug, Args)]
-pub struct AdminArgs {
-    #[command(subcommand)]
-    pub command: AdminCommand,
-}
+pub type AdminArgs = super::CommandGroup<AdminCommand>;
+
 #[derive(Debug, Subcommand)]
 pub enum AdminCommand {
     /// Download an administrator report as CSV (site admin).

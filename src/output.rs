@@ -57,7 +57,7 @@ use users::{
 
 use std::{
     ffi::OsString,
-    io::{Read, Write},
+    io::{BufWriter, Read, Write},
     process::ExitCode,
 };
 
@@ -87,9 +87,22 @@ pub enum OutputFormat {
 impl OutputFormat {
     pub fn detect_from_args(args: &[OsString]) -> Self {
         let mut format = Self::Human;
-        let mut command = crate::command();
-        command.build();
-        let mut current = &command;
+        // Only a preceding option that accepts hyphenated values can turn
+        // --output or -- into data. Most usage errors need no parser rebuild.
+        let needs_parser = args.windows(2).any(|pair| {
+            pair[0]
+                .to_str()
+                .is_some_and(|arg| arg.starts_with("--") && !arg.contains('='))
+                && pair[1].to_str().is_some_and(|arg| {
+                    matches!(arg, "--" | "--output") || arg.starts_with("--output=")
+                })
+        });
+        let command = needs_parser.then(|| {
+            let mut command = crate::command();
+            command.build();
+            command
+        });
+        let mut current = command.as_ref();
         let mut iter = args.iter().skip(1).peekable();
         while let Some(argument) = iter.next() {
             let Some(arg) = argument.to_str() else {
@@ -112,10 +125,10 @@ impl OutputFormat {
                     "raw" => Self::Raw,
                     _ => Self::Human,
                 };
-            } else if let Some(subcommand) = current.find_subcommand(arg) {
-                current = subcommand;
+            } else if let Some(subcommand) = current.and_then(|cmd| cmd.find_subcommand(arg)) {
+                current = Some(subcommand);
             } else if let Some(option) = arg.strip_prefix("--").and_then(|name| {
-                current
+                current?
                     .get_arguments()
                     .find(|option| option.get_long() == Some(name))
             }) {
@@ -799,6 +812,17 @@ pub async fn write_success(
     if let CommandSuccess::ApiResponse(response) = success {
         return raw::write_response(format, response, stdout, stderr).await;
     }
+    // These endpoints accept up to 64 MiB. Only start writing after the full
+    // response has been validated, without allocating another document-sized string.
+    if format == OutputFormat::Json {
+        match &success {
+            CommandSuccess::BoardCards(data) => return write_json_collection(stdout, data),
+            CommandSuccess::CardCollection(data) => return write_json_collection(stdout, data),
+            CommandSuccess::SwimlaneCards(data) => return write_json_collection(stdout, data),
+            CommandSuccess::BoardComments(data) => return write_json_collection(stdout, data),
+            _ => {}
+        }
+    }
     if format == OutputFormat::Raw {
         if let CommandSuccess::AttachmentDownloaded(data) = &success {
             let bytes = data.bytes.as_deref().ok_or_else(|| {
@@ -883,6 +907,19 @@ pub(crate) fn output_write_error(error: std::io::Error) -> AppError {
         format!("could not write command output: {error}"),
         StableExitCode::Transport,
     )
+}
+
+fn write_json_collection<T: Serialize>(
+    stdout: &mut dyn Write,
+    data: &T,
+) -> Result<ExitCode, AppError> {
+    let mut writer = BufWriter::new(stdout);
+    serde_json::to_writer(&mut writer, &SuccessEnvelope { ok: true, data })
+        .map_err(|error| output_write_error(error.into()))?;
+    writeln!(writer)
+        .and_then(|()| writer.flush())
+        .map_err(output_write_error)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 pub(crate) fn render_json_success<T: Serialize>(data: &T) -> String {

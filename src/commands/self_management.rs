@@ -7,11 +7,7 @@ use crate::{
     update::{self, UpdateService},
 };
 
-#[derive(Debug, Args)]
-pub struct SelfArgs {
-    #[command(subcommand)]
-    pub command: SelfCommand,
-}
+pub type SelfArgs = super::CommandGroup<SelfCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum SelfCommand {

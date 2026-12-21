@@ -15,7 +15,7 @@ mod update;
 #[cfg(test)]
 mod tests;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 
 use crate::{
     client::{UserRecord, WekanClientFactory},
@@ -31,11 +31,7 @@ use crate::{
 
 use super::client_error::map_client_error;
 
-#[derive(Debug, Args)]
-pub struct UserArgs {
-    #[command(subcommand)]
-    pub command: UserCommand,
-}
+pub type UserArgs = super::CommandGroup<UserCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum UserCommand {

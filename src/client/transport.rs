@@ -1,6 +1,8 @@
 use reqwest::{StatusCode, header::RETRY_AFTER};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
+use tokio::io::AsyncRead;
+use tokio_util::io::ReaderStream;
 
 use super::{
     ClientError, WekanClient,
@@ -13,6 +15,11 @@ use super::{
 mod streaming_tests;
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+
+pub(super) fn upload_body(reader: impl AsyncRead + Send + 'static) -> reqwest::Body {
+    // Amortize the blocking file read scheduled by Tokio for each chunk.
+    reqwest::Body::wrap_stream(ReaderStream::with_capacity(reader, 64 * 1024))
+}
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -217,6 +224,16 @@ fn decode_error_response(
     decode_value(value, message, success_status_received)
 }
 
+/// Decode large collections without building an intermediate tree or tracking
+/// every field path. Use only for arrays or strict collection envelopes that
+/// cannot match a Wekan error. Keep the normal diagnostics on any failure.
+pub(super) fn decode_collection<T: DeserializeOwned>(
+    body: &[u8],
+    operation: &str,
+) -> Result<T, ClientError> {
+    serde_json::from_slice(body).or_else(|_| decode_success(body, operation, true))
+}
+
 pub(super) fn decode_success<T: DeserializeOwned>(
     body: &[u8],
     operation: &str,
@@ -242,10 +259,8 @@ pub(super) async fn read_limited_body(
     limit: usize,
 ) -> Result<Vec<u8>, ClientError> {
     let status = response.status();
-    if response
-        .content_length()
-        .is_some_and(|length| length > limit as u64)
-    {
+    let length = response.content_length().unwrap_or(0);
+    if length > limit as u64 {
         return Err(ClientError::ResponseTooLarge {
             limit_bytes: limit,
             status,
@@ -253,7 +268,7 @@ pub(super) async fn read_limited_body(
         });
     }
 
-    let mut body = Vec::new();
+    let mut body = Vec::with_capacity(length as usize);
     while let Some(chunk) = response
         .chunk()
         .await

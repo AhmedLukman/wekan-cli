@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{ClientError, WekanClient, transport::decode_success};
+use super::{
+    ClientError, WekanClient,
+    transport::{decode_collection, decode_success},
+};
 
 mod transfer;
 pub use transfer::TransferSwimlaneRequest;
@@ -121,7 +124,7 @@ impl WekanClient {
                     .bearer_auth(token.expose_secret()),
             )
             .await?;
-        let swimlanes = decode_success(&body, "board swimlane collection", true)?;
+        let swimlanes = decode_collection(&body, "board swimlane collection")?;
         validate_swimlane_summaries(swimlanes)
     }
 

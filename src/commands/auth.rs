@@ -4,7 +4,7 @@ mod preflight;
 pub mod register;
 pub mod status;
 
-use clap::{Args, Subcommand};
+use clap::Subcommand;
 use time::format_description::well_known::Rfc3339;
 
 use crate::{
@@ -23,11 +23,7 @@ use crate::{
 
 use super::credential_ops::map_credential_load_error;
 
-#[derive(Debug, Args)]
-pub struct AuthArgs {
-    #[command(subcommand)]
-    pub command: AuthCommand,
-}
+pub type AuthArgs = super::CommandGroup<AuthCommand>;
 
 #[derive(Debug, Subcommand)]
 pub enum AuthCommand {
